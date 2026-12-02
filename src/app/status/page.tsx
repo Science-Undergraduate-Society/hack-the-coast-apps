@@ -9,6 +9,7 @@ import {
   APPLICATION_STATUSES,
   type ApplicationStatus,
 } from "@/lib/applicationSchema";
+import RsvpSection from "./RsvpSection";
 
 // What the applicant sees for each status. Statuses are set by the server
 // (submit, Release decisions in the Sheet, RSVP), never by the applicant.
@@ -31,7 +32,7 @@ const statusDetails: Record<
   accepted: {
     label: "Accepted",
     message:
-      "Congratulations, you're in! Look out for an email with instructions to confirm your spot.",
+      "Congratulations, you're in! Confirm or decline your spot below.",
     className: "border-green-500",
   },
   waitlisted: {
@@ -190,6 +191,8 @@ export default function StatusPage() {
           <p className="mt-3">You haven&apos;t started an application.</p>
         </section>
       )}
+
+      {status === "accepted" && <RsvpSection onRsvp={setStatus} />}
 
       {(status === null || status === "draft") && (
         <Link

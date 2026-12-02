@@ -66,6 +66,26 @@ export function canApplyDecision(
 }
 
 // ---------------------------------------------------------------------------
+// RSVP
+// ---------------------------------------------------------------------------
+
+// The last moment accepted applicants can confirm or decline, as an ISO
+// timestamp with its time zone, e.g. "2027-01-15T23:59:00-08:00". null means
+// no deadline has been set yet, so RSVPs stay open.
+export const RSVP_DEADLINE: string | null = null;
+
+export function isRsvpOpen(now: Date = new Date()): boolean {
+  return RSVP_DEADLINE === null || now.getTime() <= Date.parse(RSVP_DEADLINE);
+}
+
+// What an accepted applicant can answer.
+export const RSVP_CHOICES = ["confirmed", "declined"] as const;
+
+export type RsvpChoice = (typeof RSVP_CHOICES)[number];
+
+export const RSVP_TEXT_MAX_LENGTH = 100;
+
+// ---------------------------------------------------------------------------
 // Fields
 // ---------------------------------------------------------------------------
 
@@ -142,6 +162,16 @@ export type Application = {
   consentSusEmails: boolean; // optional
   consentPhotos: boolean; // optional
   consentMlhMarketing: boolean; // optional
+
+  // RSVP: set by the server when an accepted applicant confirms or declines.
+  // Absent until then, so they're optional.
+  rsvpAt?: string; // ISO timestamp
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactRelationship?: string;
+  consentRsvpForm?: boolean; // the hack team's consent form
+  // TODO: parent consent for hackers under 19. How we collect it is still
+  // open, so there's no field yet.
 };
 
 // An application plus the applicant's UID, which is what a Sheet row holds.
@@ -209,6 +239,13 @@ export const SHEET_COLUMNS = [
   { field: "consentSusEmails", header: "SUS Email Updates" },
   { field: "consentPhotos", header: "Photo Consent" },
   { field: "consentMlhMarketing", header: "MLH Marketing Emails" },
+
+  // RSVP (written by the server when an accepted applicant responds)
+  { field: "rsvpAt", header: "RSVP At" },
+  { field: "emergencyContactName", header: "Emergency Contact Name" },
+  { field: "emergencyContactPhone", header: "Emergency Contact Phone" },
+  { field: "emergencyContactRelationship", header: "Emergency Contact Relationship" },
+  { field: "consentRsvpForm", header: "RSVP Consent Form" },
 ] as const satisfies readonly (AppColumn | OrganizerColumn)[];
 
 // Turns a 1-based column number into its letter: 1 → A, 27 → AA.

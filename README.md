@@ -73,7 +73,7 @@ Local dev writes to your own copy of the Sheet, never the club Sheet.
 1. Open the club Sheet (ask the tech lead for access) and use File → **Make a copy**. Name it `HTC Applications – <your name> dev`. Leave **Share it with the same people** unticked.
 2. Share the copy with your `GOOGLE_SERVICE_ACCOUNT_EMAIL` as **Editor**, with **Notify people** unticked. Google warns that editors can modify and run the attached Apps Script. That's expected.
 3. Copying resets the protection so that only you can edit. Go to Data → Protect sheets and ranges → the `Applications` protection → **Change permissions**, and add the service account under **Custom**. Without this, the app's writes fail with a protected-cell error.
-4. Delete any applicant rows the copy brought over, leaving only the header row.
+4. Delete any applicant rows the copy brought over, leaving only the header row. If row 1 ends at column AE, add the RSVP columns as in step 6 of [Setting up the Sheet](#setting-up-the-sheet-once-per-event).
 5. The copy includes the "Hack the Coast Release" Apps Script and may include its script properties. In the copy, open Extensions → Apps Script → Project Settings → Script properties, and delete `RELEASE_URL` and `RELEASE_SECRET` if they're there. Otherwise the copy's **Release decisions** menu would call the live site, which releases decisions from the club Sheet. If Apps Script shows "unable to open the file", you're signed into several Google accounts. Open the copy in a window signed into only the owning account.
 6. Put the copy's ID in your `.env` as `GOOGLE_SHEETS_ID`.
 7. Generate your own `SHEETS_RELEASE_SECRET` with `openssl rand -hex 32`. Don't use the production secret locally. Test releases with the [curl command](#setting-up-the-sheet-once-per-event) against localhost (Apps Script can't reach `localhost`). An empty copy returns `{"released":0,"problems":[]}`.
@@ -118,6 +118,7 @@ Statuses:
 Rules for releasing:
 
 - A decision only applies to `submitted` or `waitlisted` applicants. An applicant who has already been accepted, rejected, confirmed or declined is left alone, and their row is listed in the popup. This means a release can't undo a decision the applicant has already seen.
+- The exception is an accepted applicant who has since RSVP'd. Their Decision still says `accepted` while their status is `confirmed` or `declined`. That's expected, so they're treated as unchanged and not listed.
 - Releasing again is safe. Decisions that were already released are skipped.
 
 ### Setting up the Sheet (once per event)
@@ -137,6 +138,11 @@ Do this in the club account's Sheet. Developers don't set up a Sheet from scratc
    1. Go to Extensions → Apps Script. Replace the contents of `Code.gs` with [`scripts/google-sheets/release-decisions.gs`](scripts/google-sheets/release-decisions.gs) and save.
    2. Go to Project Settings → Script properties. Add `RELEASE_URL` (`https://<deployed site>/api/sheets/release-decisions`) and `RELEASE_SECRET` (the same value as `SHEETS_RELEASE_SECRET` in the deployed app).
    3. Reload the Sheet. The **Hack the Coast** menu appears, and Google asks for permission the first time someone uses it.
+6. **RSVP columns (AF–AJ).** Sheets set up before the RSVP step stop at column AE, but the server writes every column through AJ on each submit and RSVP, so those writes can fail with a grid-limits error. If row 1 ends at AE:
+   1. Right-click column AE → **Insert 1 column right**, five times, so the Sheet has columns up to AJ.
+   2. Type these headers into row 1, AF to AJ, in this order: `RSVP At`, `Emergency Contact Name`, `Emergency Contact Phone`, `Emergency Contact Relationship`, `RSVP Consent Form`.
+
+   The new columns are server-written, and the protection from step 3 already covers them.
 
 The menu only works against the deployed site, because Apps Script runs on Google's servers and can't reach `localhost`. To test a release locally, call the endpoint yourself:
 
