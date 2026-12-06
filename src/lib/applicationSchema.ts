@@ -148,6 +148,178 @@ export type Application = {
 export type ApplicationRecord = Application & { uid: string };
 
 // ---------------------------------------------------------------------------
+// Deadline
+// ---------------------------------------------------------------------------
+
+// When applications close, as an ISO timestamp with a time zone offset, e.g.
+// "2027-01-15T23:59:00-08:00" (Vancouver is -08:00 in winter, -07:00 in
+// summer). null means applications stay open.
+//
+// After the deadline, the submit route refuses submissions and the
+// application page becomes read-only. Drafts are kept. An invalid timestamp
+// counts as closed, so a typo can't leave applications open by mistake.
+export const APPLICATION_DEADLINE: string | null = null;
+
+export function isApplicationOpen(now = new Date()): boolean {
+  if (APPLICATION_DEADLINE === null) return true;
+  return now.getTime() < new Date(APPLICATION_DEADLINE).getTime();
+}
+
+// ---------------------------------------------------------------------------
+// Validation
+// ---------------------------------------------------------------------------
+
+// The fields the applicant fills in. The server sets the rest (status, email,
+// submittedAt), and resumeUrl stays "" until resume upload is built.
+export type ApplicantAnswers = Omit<
+  Application,
+  "status" | "email" | "submittedAt" | "resumeUrl"
+>;
+
+export type ApplicationErrors = Partial<Record<keyof ApplicantAnswers, string>>;
+
+export type ApplicationValidation =
+  | { ok: true; application: ApplicantAnswers }
+  | { ok: false; errors: ApplicationErrors };
+
+type TextField = {
+  [K in keyof ApplicantAnswers]: ApplicantAnswers[K] extends string ? K : never;
+}[keyof ApplicantAnswers];
+
+type ConsentField = {
+  [K in keyof ApplicantAnswers]: ApplicantAnswers[K] extends boolean
+    ? K
+    : never;
+}[keyof ApplicantAnswers];
+
+// Checks a submitted application. Shared by the browser (to show errors
+// before submitting) and the submit route (the check that counts), so it
+// must stay free of Firebase and other server-only imports.
+//
+// Returns the applicant's answers with strings trimmed. Only known fields are
+// copied, so unknown fields and server-set fields (status, email,
+// submittedAt, resumeUrl, RSVP fields) in `data` are ignored.
+export function validateApplication(data: unknown): ApplicationValidation {
+  const input: Record<string, unknown> =
+    typeof data === "object" && data !== null && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+
+  const errors: ApplicationErrors = {};
+  const tooLong = (max: number) => `Must be ${max} characters or less`;
+
+  const text = (
+    field: TextField,
+    { required = true, max }: { required?: boolean; max?: number } = {}
+  ): string => {
+    const raw = input[field];
+    const value = typeof raw === "string" ? raw.trim() : "";
+
+    if (required && value === "") errors[field] = "Required";
+    else if (max !== undefined && value.length > max) {
+      errors[field] = tooLong(max);
+    }
+
+    return value;
+  };
+
+  const choice = <T extends string>(
+    field: TextField,
+    options: readonly T[],
+    { required = true }: { required?: boolean } = {}
+  ): T | "" => {
+    const raw = input[field];
+    const value = typeof raw === "string" ? raw.trim() : "";
+
+    if (value === "" && !required) return "";
+    if (!options.includes(value as T)) {
+      errors[field] = "Choose an option";
+      return "";
+    }
+
+    return value as T;
+  };
+
+  const consent = (field: ConsentField, required: boolean): boolean => {
+    const value = input[field];
+
+    if (required && value !== true) {
+      errors[field] = "You must agree to continue";
+    } else if (typeof value !== "boolean") {
+      errors[field] = "Required";
+    }
+
+    return value === true;
+  };
+
+  const hackathonsAttended = (() => {
+    const value = input.hackathonsAttended;
+
+    if (value === null || value === undefined) {
+      errors.hackathonsAttended = "Required";
+      return null;
+    }
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < 0
+    ) {
+      errors.hackathonsAttended = "Must be a whole number, 0 or more";
+      return null;
+    }
+
+    return value;
+  })();
+
+  const short = { max: SHORT_ANSWER_MAX_LENGTH };
+
+  const application: ApplicantAnswers = {
+    // Personal info
+    firstName: text("firstName"),
+    lastName: text("lastName"),
+    ageRange: choice("ageRange", AGE_RANGES),
+    pronouns: text("pronouns"),
+    country: text("country"),
+    phone: text("phone"),
+
+    // Profile
+    school: text("school"),
+    levelOfStudy: choice("levelOfStudy", LEVELS_OF_STUDY),
+    major: text("major"),
+    yearLevel: choice("yearLevel", YEAR_LEVELS),
+
+    // Additional info
+    hackathonsAttended,
+    dietaryRestrictions: text("dietaryRestrictions"),
+    referralSource: choice("referralSource", REFERRAL_SOURCES, {
+      required: false,
+    }),
+
+    // Short answers
+    hopeToLearn: text("hopeToLearn", short),
+    recentChallenge: text("recentChallenge", short),
+    teamRole: text("teamRole", short),
+    favouriteBodyOfWater: text("favouriteBodyOfWater", short),
+    playlistSong: text("playlistSong", {
+      required: false,
+      max: PLAYLIST_SONG_MAX_LENGTH,
+    }),
+
+    // Consent
+    consentUbcCoc: consent("consentUbcCoc", true),
+    consentMlhCoc: consent("consentMlhCoc", true),
+    consentMlhDataSharing: consent("consentMlhDataSharing", true),
+    consentSusEmails: consent("consentSusEmails", false),
+    consentPhotos: consent("consentPhotos", false),
+    consentMlhMarketing: consent("consentMlhMarketing", false),
+  };
+
+  return Object.keys(errors).length > 0
+    ? { ok: false, errors }
+    : { ok: true, application };
+}
+
+// ---------------------------------------------------------------------------
 // Google Sheet layout
 // ---------------------------------------------------------------------------
 

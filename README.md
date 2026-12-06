@@ -78,7 +78,7 @@ Local dev writes to your own copy of the Sheet, never the club Sheet.
 6. Put the copy's ID in your `.env` as `GOOGLE_SHEETS_ID`.
 7. Generate your own `SHEETS_RELEASE_SECRET` with `openssl rand -hex 32`. Don't use the production secret locally. Test releases with the [curl command](#setting-up-the-sheet-once-per-event) against localhost (Apps Script can't reach `localhost`). An empty copy returns `{"released":0,"problems":[]}`.
 
-In local dev, the application page shows a "Test Google Sheets Connection" button. It writes a fake "Test Applicant" row for your account to your copy. The button and its API route only work in local dev.
+To test the Sheet write, sign in locally, fill out the application and click **Submit Application**. The submit route writes your real answers as a row in your copy. Each account can submit only once, so to test again, either sign in with another account, or delete your row from the copy and your `applications/{uid}` doc in Firebase console → Firestore Database.
 
 ### 7. Run the app
 
@@ -96,6 +96,8 @@ Every field, status and Sheet column is defined in [`src/lib/applicationSchema.t
 - **The Google Sheet is where organizers review applicants and make decisions.** Once an applicant submits, the server writes one row for them. It updates that same row (matched by UID in column A) whenever their data or status changes, using `upsertApplicationRow` in [`src/lib/sheets.ts`](src/lib/sheets.ts).
 - **Each column has one owner.** The server writes the applicant's answers and `Status`. Organizers edit only `Decision` and `Organizer Notes`, and the server never writes those. The server-written columns are protected so organizers can't change them by accident.
 - **Drafts are not in the Sheet.** It only shows applications from `submitted` onward.
+- **Submitting goes through the server.** [`/api/applications/submit`](src/app/api/applications/submit/route.ts) validates the applicant's saved draft with `validateApplication`, sets `status` to `submitted` and then writes their row. If the Sheet write fails, the application still counts as submitted and the error is logged with the UID.
+- **Deadline.** Set `APPLICATION_DEADLINE` in `applicationSchema.ts` to close applications. After it passes, submit returns 403 and the form becomes read-only. `null` keeps applications open.
 - **Columns are matched by position, not by name.** Row 1 must contain the headers from `SHEET_COLUMNS`, in that order. When you add a column, add it to the end of `SHEET_COLUMNS` and add its header to the Sheet in the same position.
 
 Statuses:

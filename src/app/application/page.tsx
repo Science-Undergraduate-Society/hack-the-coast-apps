@@ -2,17 +2,23 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { onAuthStateChanged, type User } from "firebase/auth";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import {
   AGE_RANGES,
+  APPLICATION_STATUSES,
   LEVELS_OF_STUDY,
   PLAYLIST_SONG_MAX_LENGTH,
   REFERRAL_SOURCES,
   SHORT_ANSWER_MAX_LENGTH,
   YEAR_LEVELS,
-  type Application,
+  isApplicationOpen,
+  validateApplication,
+  type ApplicantAnswers,
+  type ApplicationErrors,
+  type ApplicationStatus,
 } from "@/lib/applicationSchema";
 
 // What the applicant can edit and what autosave writes to applications/{uid}.
@@ -20,10 +26,10 @@ import {
 // until the team decides how resume upload works.
 //
 // firestore.rules (hasOnlyDraftFields) must list exactly these fields.
-type ApplicationDraft = Omit<
-  Application,
-  "email" | "submittedAt" | "resumeUrl" | "status"
-> & { status: "draft" };
+//
+// status is whatever the loaded doc says. The applicant can only save while
+// it's "draft"; after that the form is read-only.
+type ApplicationDraft = ApplicantAnswers & { status: ApplicationStatus };
 
 type SaveStatus = "saved" | "unsaved" | "saving" | "error";
 
@@ -80,6 +86,11 @@ function draftFromDoc(data: Record<string, unknown>): ApplicationDraft {
     }
   }
 
+  // An unknown status can't be a draft the rules would let us save.
+  if (!APPLICATION_STATUSES.includes(draft.status as ApplicationStatus)) {
+    draft.status = "submitted";
+  }
+
   return draft as ApplicationDraft;
 }
 
@@ -87,6 +98,23 @@ const PRONOUN_SUGGESTIONS = ["she/her", "he/him", "they/them"];
 
 const inputClass = "w-full rounded border p-3";
 const labelClass = "mb-2 block font-medium";
+
+// Accessibility props that tie an input to its error message.
+function errorProps(id: string, error?: string) {
+  return error
+    ? { "aria-invalid": true, "aria-describedby": `${id}-error` }
+    : {};
+}
+
+function FieldError({ id, error }: { id: string; error?: string }) {
+  if (!error) return null;
+
+  return (
+    <p id={`${id}-error`} className="mt-1 text-sm text-red-600">
+      {error}
+    </p>
+  );
+}
 
 function TextField({
   id,
@@ -97,6 +125,7 @@ function TextField({
   placeholder,
   maxLength,
   list,
+  error,
 }: {
   id: string;
   label: string;
@@ -106,6 +135,7 @@ function TextField({
   placeholder?: string;
   maxLength?: number;
   list?: string;
+  error?: string;
 }) {
   return (
     <div>
@@ -122,7 +152,10 @@ function TextField({
         maxLength={maxLength}
         list={list}
         className={inputClass}
+        {...errorProps(id, error)}
       />
+
+      <FieldError id={id} error={error} />
     </div>
   );
 }
@@ -133,12 +166,14 @@ function SelectField<T extends string>({
   value,
   options,
   onChange,
+  error,
 }: {
   id: string;
   label: string;
   value: T | "";
   options: readonly T[];
   onChange: (value: T | "") => void;
+  error?: string;
 }) {
   return (
     <div>
@@ -151,6 +186,7 @@ function SelectField<T extends string>({
         value={value}
         onChange={(e) => onChange(e.target.value as T | "")}
         className={inputClass}
+        {...errorProps(id, error)}
       >
         <option value="">Select…</option>
         {options.map((option) => (
@@ -159,6 +195,8 @@ function SelectField<T extends string>({
           </option>
         ))}
       </select>
+
+      <FieldError id={id} error={error} />
     </div>
   );
 }
@@ -168,11 +206,13 @@ function ShortAnswerField({
   label,
   value,
   onChange,
+  error,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
+  error?: string;
 }) {
   return (
     <div>
@@ -187,7 +227,10 @@ function ShortAnswerField({
         maxLength={SHORT_ANSWER_MAX_LENGTH}
         rows={5}
         className={inputClass}
+        {...errorProps(id, error)}
       />
+
+      <FieldError id={id} error={error} />
 
       <p className="mt-1 text-right text-sm opacity-60">
         {value.length}/{SHORT_ANSWER_MAX_LENGTH} characters
@@ -201,35 +244,47 @@ function ConsentCheckbox({
   label,
   checked,
   onChange,
+  error,
 }: {
   id: string;
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  error?: string;
 }) {
   return (
-    <div className="flex items-start gap-3">
-      <input
-        id={id}
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-1"
-      />
+    <div>
+      <div className="flex items-start gap-3">
+        <input
+          id={id}
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          className="mt-1"
+          {...errorProps(id, error)}
+        />
 
-      <label htmlFor={id}>{label}</label>
+        <label htmlFor={id}>{label}</label>
+      </div>
+
+      <FieldError id={id} error={error} />
     </div>
   );
 }
 
 export default function ApplicationPage() {
+  const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [draft, setDraft] = useState<ApplicationDraft>(emptyDraft);
   const [loading, setLoading] = useState(true);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("saved");
   const [loadError, setLoadError] = useState("");
-  const [testingSheets, setTestingSheets] = useState(false);
-  const [sheetsMessage, setSheetsMessage] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<ApplicationErrors>({});
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  // The server said applications are closed, even if our clock disagrees.
+  const [serverClosed, setServerClosed] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   // Track edits so loading a draft doesn't trigger autosave.
   const versionRef = useRef(0);
@@ -237,6 +292,16 @@ export default function ApplicationPage() {
 
   // Keep Firestore writes in order.
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
+
+  // Set synchronously on submit click so a pending autosave can't start.
+  const submittingRef = useRef(false);
+
+  // Scroll to the first error after the next render that shows errors.
+  const focusErrorRef = useRef(false);
+
+  const isSubmitted = draft.status !== "draft";
+  const isClosed = !isSubmitted && (serverClosed || !isApplicationOpen());
+  const isLocked = isSubmitted || isClosed;
 
   // Load the applicant's saved draft.
   useEffect(() => {
@@ -251,7 +316,9 @@ export default function ApplicationPage() {
       setDraft({ ...emptyDraft });
       setLoadError("");
       setSaveStatus("saved");
-      setSheetsMessage("");
+      setFieldErrors({});
+      setSubmitError("");
+      setServerClosed(false);
       versionRef.current = 0;
       savedVersionRef.current = 0;
 
@@ -309,12 +376,20 @@ export default function ApplicationPage() {
       [field]: value,
     }));
 
+    setFieldErrors((previous) => {
+      if (!(field in previous)) return previous;
+      const next = { ...previous };
+      delete next[field as keyof ApplicationErrors];
+      return next;
+    });
+
     setSaveStatus("unsaved");
   }
 
   const saveDraft = useCallback(
     async (snapshot: ApplicationDraft, version: number) => {
       if (!user || loadError) return;
+      if (snapshot.status !== "draft" || submittingRef.current) return;
 
       const userId = user.uid;
 
@@ -368,6 +443,7 @@ export default function ApplicationPage() {
   // Autosave one second after the applicant stops typing.
   useEffect(() => {
     if (loading || !user || loadError) return;
+    if (isLocked || submitting) return;
     if (saveStatus !== "unsaved") return;
 
     const snapshot = { ...draft };
@@ -378,54 +454,166 @@ export default function ApplicationPage() {
     }, 1000);
 
     return () => window.clearTimeout(timer);
-  }, [draft, user, loading, loadError, saveStatus, saveDraft]);
+  }, [
+    draft,
+    user,
+    loading,
+    loadError,
+    isLocked,
+    submitting,
+    saveStatus,
+    saveDraft,
+  ]);
 
-  // Send a test request to the Google Sheets backend.
-  async function testGoogleSheets() {
-    if (testingSheets) return;
+  // Scroll to the first field with an error, once the form is enabled again.
+  useEffect(() => {
+    if (!focusErrorRef.current || submitting) return;
+    focusErrorRef.current = false;
 
-    setTestingSheets(true);
-    setSheetsMessage("");
+    const firstField = draftFields.find((field) => field in fieldErrors);
+    const element = firstField && document.getElementById(firstField);
 
-    try {
-      const currentUser = auth.currentUser;
+    if (element) {
+      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.focus({ preventScroll: true });
+    }
+  }, [fieldErrors, submitting]);
 
-      if (!currentUser) {
-        throw new Error("Please sign in first.");
-      }
+  function showFieldErrors(errors: ApplicationErrors) {
+    focusErrorRef.current = true;
+    setFieldErrors(errors);
+  }
 
-      const token = await currentUser.getIdToken();
+  // Waits for queued saves, then writes the current draft. Always writes,
+  // even if nothing changed, so the doc the server validates is exactly the
+  // draft validated here (older docs may be missing fields that the form
+  // fills with defaults). Throws if the save fails.
+  async function saveForSubmit(userId: string) {
+    const snapshot: ApplicationDraft = { ...draft, status: "draft" };
+    const version = versionRef.current;
 
-      const response = await fetch("/api/sheets/test", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
+    const operation = saveQueueRef.current
+      .catch(() => {
+        // An earlier failed save doesn't matter; this one replaces it.
+      })
+      .then(async () => {
+        if (auth.currentUser?.uid !== userId) {
+          throw new Error("Signed-in user changed");
+        }
+
+        await setDoc(doc(db, "applications", userId), snapshot);
       });
 
-      const result = await response.json();
+    saveQueueRef.current = operation;
+    await operation;
 
-      if (!response.ok) {
-        throw new Error(
-          result.error ?? "Google Sheets request failed."
-        );
+    savedVersionRef.current = Math.max(savedVersionRef.current, version);
+    setSaveStatus("saved");
+  }
+
+  async function submitApplication() {
+    if (!user || submitting || isLocked) return;
+
+    setSubmitError("");
+
+    const validation = validateApplication(draft);
+
+    if (!validation.ok) {
+      showFieldErrors(validation.errors);
+      return;
+    }
+
+    setFieldErrors({});
+    submittingRef.current = true;
+    setSubmitting(true);
+
+    try {
+      try {
+        await saveForSubmit(user.uid);
+      } catch (error) {
+        console.error("Failed to save before submitting:", error);
+
+        // The rules refuse saves once the doc isn't a draft, e.g. if it was
+        // submitted from another tab. Show that instead of a save error.
+        const snapshot = await getDoc(doc(db, "applications", user.uid))
+          .catch(() => null);
+        const status = snapshot?.get("status");
+
+        if (status !== undefined && status !== "draft") {
+          setDraft((previous) => ({ ...previous, status: "submitted" }));
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        } else {
+          setSubmitError(
+            "Couldn't save your latest changes. Please try again."
+          );
+        }
+        return;
       }
 
-      setSheetsMessage(
-        "Success! A test row was written to Google Sheets."
-      );
-    } catch (error) {
-      console.error("Google Sheets test failed:", error);
+      const token = await user.getIdToken();
+      const response = await fetch("/api/applications/submit", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const result: { errors?: ApplicationErrors } = await response
+        .json()
+        .catch(() => ({}));
 
-      setSheetsMessage(
-        error instanceof Error
-          ? `Google Sheets test failed: ${error.message}`
-          : "Google Sheets test failed."
-      );
+      if (response.ok || response.status === 409) {
+        // 409 means it was already submitted, e.g. from another tab.
+        setDraft((previous) => ({ ...previous, status: "submitted" }));
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else if (response.status === 400 && result.errors) {
+        showFieldErrors(result.errors);
+      } else if (response.status === 403) {
+        setServerClosed(true);
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } else {
+        setSubmitError("Something went wrong. Please try again.");
+      }
+    } catch (error) {
+      console.error("Failed to submit application:", error);
+      setSubmitError("Something went wrong. Please try again.");
     } finally {
-      setTestingSheets(false);
+      submittingRef.current = false;
+      setSubmitting(false);
     }
   }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+
+    try {
+      // Save unsaved edits first; after sign-out they can't be saved.
+      if (!isLocked && versionRef.current > savedVersionRef.current) {
+        await saveDraft({ ...draft }, versionRef.current);
+      }
+
+      await signOut(auth);
+      router.push("/login");
+    } catch (error) {
+      console.error("Failed to sign out:", error);
+      setSigningOut(false);
+    }
+  }
+
+  const nav = (
+    <nav className="flex items-center justify-between text-sm">
+      <Link href="/status" className="underline">
+        Application status
+      </Link>
+
+      <button
+        type="button"
+        onClick={() => void handleSignOut()}
+        disabled={signingOut || submitting}
+        className="underline disabled:opacity-50"
+      >
+        {signingOut ? "Signing out…" : "Sign out"}
+      </button>
+    </nav>
+  );
 
   if (loading) {
     return (
@@ -456,12 +644,14 @@ export default function ApplicationPage() {
 
   if (loadError) {
     return (
-      <main className="mx-auto max-w-xl p-8">
+      <main className="mx-auto max-w-xl space-y-4 p-8">
+        {nav}
+
         <h1 className="text-2xl font-bold">
           Unable to load application
         </h1>
 
-        <p role="alert" className="mt-4 text-red-600">
+        <p role="alert" className="text-red-600">
           {loadError}
         </p>
       </main>
@@ -475,8 +665,12 @@ export default function ApplicationPage() {
     error: "Save failed. Please retry.",
   };
 
+  const errorCount = Object.keys(fieldErrors).length;
+
   return (
     <main className="mx-auto max-w-xl space-y-6 p-8">
+      {nav}
+
       <header>
         <h1 className="text-3xl font-bold">
           Hack the Coast Application
@@ -486,297 +680,343 @@ export default function ApplicationPage() {
           Signed in as {user.email}
         </p>
 
-        <p
-          role="status"
-          aria-live="polite"
-          className={`mt-3 text-sm ${
-            saveStatus === "error"
-              ? "text-red-600"
-              : saveStatus === "saved"
-                ? "text-green-600"
-                : "opacity-70"
-          }`}
-        >
-          {statusMessages[saveStatus]}
-        </p>
+        {!isLocked && (
+          <p
+            role="status"
+            aria-live="polite"
+            className={`mt-3 text-sm ${
+              saveStatus === "error"
+                ? "text-red-600"
+                : saveStatus === "saved"
+                  ? "text-green-600"
+                  : "opacity-70"
+            }`}
+          >
+            {statusMessages[saveStatus]}
+          </p>
+        )}
       </header>
 
-      <section className="space-y-5">
-        <h2 className="text-xl font-semibold">Personal info</h2>
-
-        <TextField
-          id="firstName"
-          label="First Name"
-          value={draft.firstName}
-          onChange={(value) => updateField("firstName", value)}
-          placeholder="Enter your first name"
-        />
-
-        <TextField
-          id="lastName"
-          label="Last Name"
-          value={draft.lastName}
-          onChange={(value) => updateField("lastName", value)}
-          placeholder="Enter your last name"
-        />
-
-        <SelectField
-          id="ageRange"
-          label="Age"
-          value={draft.ageRange}
-          options={AGE_RANGES}
-          onChange={(value) => updateField("ageRange", value)}
-        />
-
-        <TextField
-          id="pronouns"
-          label="Pronouns"
-          value={draft.pronouns}
-          onChange={(value) => updateField("pronouns", value)}
-          placeholder="e.g. they/them"
-          list="pronoun-suggestions"
-        />
-        <datalist id="pronoun-suggestions">
-          {PRONOUN_SUGGESTIONS.map((pronoun) => (
-            <option key={pronoun} value={pronoun} />
-          ))}
-        </datalist>
-
-        <TextField
-          id="country"
-          label="Country of Residence"
-          value={draft.country}
-          onChange={(value) => updateField("country", value)}
-          placeholder="e.g. Canada"
-        />
-
-        <TextField
-          id="phone"
-          type="tel"
-          label="Phone Number"
-          value={draft.phone}
-          onChange={(value) => updateField("phone", value)}
-          placeholder="e.g. 604-555-0123"
-        />
-      </section>
-
-      <section className="space-y-5">
-        <h2 className="text-xl font-semibold">Profile</h2>
-
-        <TextField
-          id="school"
-          label="School"
-          value={draft.school}
-          onChange={(value) => updateField("school", value)}
-          placeholder="e.g. University of British Columbia"
-        />
-
-        <SelectField
-          id="levelOfStudy"
-          label="Level of Study"
-          value={draft.levelOfStudy}
-          options={LEVELS_OF_STUDY}
-          onChange={(value) => updateField("levelOfStudy", value)}
-        />
-
-        <TextField
-          id="major"
-          label="Major"
-          value={draft.major}
-          onChange={(value) => updateField("major", value)}
-          placeholder="e.g. Computer Science"
-        />
-
-        <SelectField
-          id="yearLevel"
-          label="Year Level"
-          value={draft.yearLevel}
-          options={YEAR_LEVELS}
-          onChange={(value) => updateField("yearLevel", value)}
-        />
-      </section>
-
-      <section className="space-y-5">
-        <h2 className="text-xl font-semibold">Additional info</h2>
-
-        <div>
-          <label htmlFor="hackathonsAttended" className={labelClass}>
-            How many hackathons have you attended?
-          </label>
-
-          <input
-            id="hackathonsAttended"
-            type="number"
-            min={0}
-            step={1}
-            value={draft.hackathonsAttended ?? ""}
-            onChange={(e) => {
-              const count = e.target.valueAsNumber;
-              updateField(
-                "hackathonsAttended",
-                Number.isFinite(count) ? count : null
-              );
-            }}
-            className={inputClass}
-          />
+      {isSubmitted && (
+        <div
+          role="status"
+          className="rounded border border-green-600 p-4"
+        >
+          <p className="font-medium">Your application has been submitted.</p>
+          <Link href="/status" className="mt-2 inline-block underline">
+            Check your application status
+          </Link>
         </div>
+      )}
 
-        <TextField
-          id="dietaryRestrictions"
-          label="Dietary Restrictions"
-          value={draft.dietaryRestrictions}
-          onChange={(value) => updateField("dietaryRestrictions", value)}
-          placeholder="e.g. None, vegetarian, nut allergy"
-        />
+      {isClosed && (
+        <div role="status" className="rounded border border-gray-400 p-4">
+          <p className="font-medium">Applications are closed.</p>
+        </div>
+      )}
 
-        <SelectField
-          id="referralSource"
-          label="How did you hear about Hack the Coast? (optional)"
-          value={draft.referralSource}
-          options={REFERRAL_SOURCES}
-          onChange={(value) => updateField("referralSource", value)}
-        />
-      </section>
+      {errorCount > 0 && (
+        <p role="alert" className="rounded border border-red-600 p-4 text-red-600">
+          Please fix {errorCount} {errorCount === 1 ? "field" : "fields"}.
+        </p>
+      )}
 
-      <section className="space-y-5">
-        <h2 className="text-xl font-semibold">Short answers</h2>
+      {/* Disabling the fieldset makes every input inside it read-only. */}
+      <fieldset disabled={isLocked || submitting} className="space-y-6">
+        <section className="space-y-5">
+          <h2 className="text-xl font-semibold">Personal info</h2>
 
-        {/* TODO: Replace these labels with the exact wording from last
-            year's application (or this year's, once the team confirms). */}
-        <ShortAnswerField
-          id="hopeToLearn"
-          label="What do you hope to learn at Hack the Coast?"
-          value={draft.hopeToLearn}
-          onChange={(value) => updateField("hopeToLearn", value)}
-        />
+          <TextField
+            id="firstName"
+            error={fieldErrors.firstName}
+            label="First Name"
+            value={draft.firstName}
+            onChange={(value) => updateField("firstName", value)}
+            placeholder="Enter your first name"
+          />
 
-        <ShortAnswerField
-          id="recentChallenge"
-          label="Tell us about a recent challenge you faced and how you approached it."
-          value={draft.recentChallenge}
-          onChange={(value) => updateField("recentChallenge", value)}
-        />
+          <TextField
+            id="lastName"
+            error={fieldErrors.lastName}
+            label="Last Name"
+            value={draft.lastName}
+            onChange={(value) => updateField("lastName", value)}
+            placeholder="Enter your last name"
+          />
 
-        <ShortAnswerField
-          id="teamRole"
-          label="What role do you usually take on in a team?"
-          value={draft.teamRole}
-          onChange={(value) => updateField("teamRole", value)}
-        />
+          <SelectField
+            id="ageRange"
+            error={fieldErrors.ageRange}
+            label="Age"
+            value={draft.ageRange}
+            options={AGE_RANGES}
+            onChange={(value) => updateField("ageRange", value)}
+          />
 
-        <ShortAnswerField
-          id="favouriteBodyOfWater"
-          label="What's your favourite body of water, and why?"
-          value={draft.favouriteBodyOfWater}
-          onChange={(value) => updateField("favouriteBodyOfWater", value)}
-        />
+          <TextField
+            id="pronouns"
+            error={fieldErrors.pronouns}
+            label="Pronouns"
+            value={draft.pronouns}
+            onChange={(value) => updateField("pronouns", value)}
+            placeholder="e.g. they/them"
+            list="pronoun-suggestions"
+          />
+          <datalist id="pronoun-suggestions">
+            {PRONOUN_SUGGESTIONS.map((pronoun) => (
+              <option key={pronoun} value={pronoun} />
+            ))}
+          </datalist>
 
-        <TextField
-          id="playlistSong"
-          label="What song would you add to the hackathon playlist? (optional)"
-          value={draft.playlistSong}
-          onChange={(value) => updateField("playlistSong", value)}
-          maxLength={PLAYLIST_SONG_MAX_LENGTH}
-          placeholder="Song – Artist"
-        />
-      </section>
+          <TextField
+            id="country"
+            error={fieldErrors.country}
+            label="Country of Residence"
+            value={draft.country}
+            onChange={(value) => updateField("country", value)}
+            placeholder="e.g. Canada"
+          />
 
-      <section className="space-y-4">
-        <h2 className="text-xl font-semibold">Consent</h2>
+          <TextField
+            id="phone"
+            error={fieldErrors.phone}
+            type="tel"
+            label="Phone Number"
+            value={draft.phone}
+            onChange={(value) => updateField("phone", value)}
+            placeholder="e.g. 604-555-0123"
+          />
+        </section>
 
-        {/* TODO: Replace these labels with the official consent wording and
-            link each Code of Conduct, the MLH Contest Terms and the MLH
-            Privacy Policy. */}
-        <ConsentCheckbox
-          id="consentUbcCoc"
-          label="I agree to the UBC Code of Conduct (required)"
-          checked={draft.consentUbcCoc}
-          onChange={(checked) => updateField("consentUbcCoc", checked)}
-        />
+        <section className="space-y-5">
+          <h2 className="text-xl font-semibold">Profile</h2>
 
-        <ConsentCheckbox
-          id="consentMlhCoc"
-          label="I agree to the MLH Code of Conduct (required)"
-          checked={draft.consentMlhCoc}
-          onChange={(checked) => updateField("consentMlhCoc", checked)}
-        />
+          <TextField
+            id="school"
+            error={fieldErrors.school}
+            label="School"
+            value={draft.school}
+            onChange={(value) => updateField("school", value)}
+            placeholder="e.g. University of British Columbia"
+          />
 
-        <ConsentCheckbox
-          id="consentMlhDataSharing"
-          label="I authorize MLH to receive my application information, and I agree to the MLH Contest Terms and Privacy Policy (required)"
-          checked={draft.consentMlhDataSharing}
-          onChange={(checked) =>
-            updateField("consentMlhDataSharing", checked)
-          }
-        />
+          <SelectField
+            id="levelOfStudy"
+            error={fieldErrors.levelOfStudy}
+            label="Level of Study"
+            value={draft.levelOfStudy}
+            options={LEVELS_OF_STUDY}
+            onChange={(value) => updateField("levelOfStudy", value)}
+          />
 
-        <ConsentCheckbox
-          id="consentSusEmails"
-          label="I'd like to receive emails from the Science Undergraduate Society"
-          checked={draft.consentSusEmails}
-          onChange={(checked) => updateField("consentSusEmails", checked)}
-        />
+          <TextField
+            id="major"
+            error={fieldErrors.major}
+            label="Major"
+            value={draft.major}
+            onChange={(value) => updateField("major", value)}
+            placeholder="e.g. Computer Science"
+          />
 
-        <ConsentCheckbox
-          id="consentPhotos"
-          label="I consent to being photographed and recorded at the event"
-          checked={draft.consentPhotos}
-          onChange={(checked) => updateField("consentPhotos", checked)}
-        />
+          <SelectField
+            id="yearLevel"
+            error={fieldErrors.yearLevel}
+            label="Year Level"
+            value={draft.yearLevel}
+            options={YEAR_LEVELS}
+            onChange={(value) => updateField("yearLevel", value)}
+          />
+        </section>
 
-        <ConsentCheckbox
-          id="consentMlhMarketing"
-          label="I'd like to receive occasional emails from MLH about events and opportunities"
-          checked={draft.consentMlhMarketing}
-          onChange={(checked) => updateField("consentMlhMarketing", checked)}
-        />
-      </section>
+        <section className="space-y-5">
+          <h2 className="text-xl font-semibold">Additional info</h2>
 
-      {/* Manual save backup */}
-      <button
-        type="button"
-        onClick={() =>
-          void saveDraft({ ...draft }, versionRef.current)
-        }
-        disabled={saveStatus === "saving"}
-        className="w-full rounded bg-blue-600 px-5 py-3 font-medium text-white disabled:opacity-50"
-      >
-        {saveStatus === "error"
-          ? "Retry Save"
-          : "Save Progress"}
-      </button>
+          <div>
+            <label htmlFor="hackathonsAttended" className={labelClass}>
+              How many hackathons have you attended?
+            </label>
 
-      <p className="text-center text-sm opacity-60">
-        Your changes are saved automatically after you stop typing.
-      </p>
+            <input
+              id="hackathonsAttended"
+              type="number"
+              min={0}
+              step={1}
+              value={draft.hackathonsAttended ?? ""}
+              onChange={(e) => {
+                const count = e.target.valueAsNumber;
+                updateField(
+                  "hackathonsAttended",
+                  Number.isFinite(count) ? count : null
+                );
+              }}
+              className={inputClass}
+              {...errorProps("hackathonsAttended", fieldErrors.hackathonsAttended)}
+            />
 
-      {/* Google Sheets test. Local dev only, and the API route 404s
-          outside development too. */}
-      {process.env.NODE_ENV === "development" && (
-        <div className="space-y-3 border-t pt-6">
-          <h2 className="text-lg font-semibold">
-            Google Sheets Integration Test
-          </h2>
+            <FieldError
+              id="hackathonsAttended"
+              error={fieldErrors.hackathonsAttended}
+            />
+          </div>
 
-          <p className="text-sm opacity-70">
-            This development-only button writes a test applicant
-            row for your account to the Google Sheet.
+          <TextField
+            id="dietaryRestrictions"
+            error={fieldErrors.dietaryRestrictions}
+            label="Dietary Restrictions"
+            value={draft.dietaryRestrictions}
+            onChange={(value) => updateField("dietaryRestrictions", value)}
+            placeholder="e.g. None, vegetarian, nut allergy"
+          />
+
+          <SelectField
+            id="referralSource"
+            error={fieldErrors.referralSource}
+            label="How did you hear about Hack the Coast? (optional)"
+            value={draft.referralSource}
+            options={REFERRAL_SOURCES}
+            onChange={(value) => updateField("referralSource", value)}
+          />
+        </section>
+
+        <section className="space-y-5">
+          <h2 className="text-xl font-semibold">Short answers</h2>
+
+          {/* TODO: Replace these labels with the exact wording from last
+              year's application (or this year's, once the team confirms). */}
+          <ShortAnswerField
+            id="hopeToLearn"
+            error={fieldErrors.hopeToLearn}
+            label="What do you hope to learn at Hack the Coast?"
+            value={draft.hopeToLearn}
+            onChange={(value) => updateField("hopeToLearn", value)}
+          />
+
+          <ShortAnswerField
+            id="recentChallenge"
+            error={fieldErrors.recentChallenge}
+            label="Tell us about a recent challenge you faced and how you approached it."
+            value={draft.recentChallenge}
+            onChange={(value) => updateField("recentChallenge", value)}
+          />
+
+          <ShortAnswerField
+            id="teamRole"
+            error={fieldErrors.teamRole}
+            label="What role do you usually take on in a team?"
+            value={draft.teamRole}
+            onChange={(value) => updateField("teamRole", value)}
+          />
+
+          <ShortAnswerField
+            id="favouriteBodyOfWater"
+            error={fieldErrors.favouriteBodyOfWater}
+            label="What's your favourite body of water, and why?"
+            value={draft.favouriteBodyOfWater}
+            onChange={(value) => updateField("favouriteBodyOfWater", value)}
+          />
+
+          <TextField
+            id="playlistSong"
+            error={fieldErrors.playlistSong}
+            label="What song would you add to the hackathon playlist? (optional)"
+            value={draft.playlistSong}
+            onChange={(value) => updateField("playlistSong", value)}
+            maxLength={PLAYLIST_SONG_MAX_LENGTH}
+            placeholder="Song – Artist"
+          />
+        </section>
+
+        <section className="space-y-4">
+          <h2 className="text-xl font-semibold">Consent</h2>
+
+          {/* TODO: Replace these labels with the official consent wording and
+              link each Code of Conduct, the MLH Contest Terms and the MLH
+              Privacy Policy. */}
+          <ConsentCheckbox
+            id="consentUbcCoc"
+            error={fieldErrors.consentUbcCoc}
+            label="I agree to the UBC Code of Conduct (required)"
+            checked={draft.consentUbcCoc}
+            onChange={(checked) => updateField("consentUbcCoc", checked)}
+          />
+
+          <ConsentCheckbox
+            id="consentMlhCoc"
+            error={fieldErrors.consentMlhCoc}
+            label="I agree to the MLH Code of Conduct (required)"
+            checked={draft.consentMlhCoc}
+            onChange={(checked) => updateField("consentMlhCoc", checked)}
+          />
+
+          <ConsentCheckbox
+            id="consentMlhDataSharing"
+            error={fieldErrors.consentMlhDataSharing}
+            label="I authorize MLH to receive my application information, and I agree to the MLH Contest Terms and Privacy Policy (required)"
+            checked={draft.consentMlhDataSharing}
+            onChange={(checked) =>
+              updateField("consentMlhDataSharing", checked)
+            }
+          />
+
+          <ConsentCheckbox
+            id="consentSusEmails"
+            error={fieldErrors.consentSusEmails}
+            label="I'd like to receive emails from the Science Undergraduate Society"
+            checked={draft.consentSusEmails}
+            onChange={(checked) => updateField("consentSusEmails", checked)}
+          />
+
+          <ConsentCheckbox
+            id="consentPhotos"
+            error={fieldErrors.consentPhotos}
+            label="I consent to being photographed and recorded at the event"
+            checked={draft.consentPhotos}
+            onChange={(checked) => updateField("consentPhotos", checked)}
+          />
+
+          <ConsentCheckbox
+            id="consentMlhMarketing"
+            error={fieldErrors.consentMlhMarketing}
+            label="I'd like to receive occasional emails from MLH about events and opportunities"
+            checked={draft.consentMlhMarketing}
+            onChange={(checked) => updateField("consentMlhMarketing", checked)}
+          />
+        </section>
+
+      </fieldset>
+
+      {!isLocked && (
+        <div className="space-y-3">
+          {/* Manual save backup */}
+          <button
+            type="button"
+            onClick={() =>
+              void saveDraft({ ...draft }, versionRef.current)
+            }
+            disabled={saveStatus === "saving" || submitting}
+            className="w-full rounded border border-blue-600 px-5 py-3 font-medium text-blue-600 disabled:opacity-50"
+          >
+            {saveStatus === "error"
+              ? "Retry Save"
+              : "Save Progress"}
+          </button>
+
+          <p className="text-center text-sm opacity-60">
+            Your changes are saved automatically after you stop typing.
           </p>
 
           <button
             type="button"
-            onClick={testGoogleSheets}
-            disabled={testingSheets}
-            className="w-full rounded bg-green-600 px-5 py-3 font-medium text-white disabled:opacity-50"
+            onClick={() => void submitApplication()}
+            disabled={submitting}
+            className="w-full rounded bg-blue-600 px-5 py-3 font-medium text-white disabled:opacity-50"
           >
-            {testingSheets
-              ? "Testing Connection..."
-              : "Test Google Sheets Connection"}
+            {submitting ? "Submitting…" : "Submit Application"}
           </button>
 
-          {sheetsMessage && (
-            <p role="status" className="text-sm">
-              {sheetsMessage}
+          {submitError && (
+            <p role="alert" className="text-center text-sm text-red-600">
+              {submitError}
             </p>
           )}
         </div>
