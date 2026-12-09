@@ -128,7 +128,8 @@ export function scanFailureMessage(
         minute: "2-digit",
         timeZone,
       });
-      return `${who} was already scanned at ${time}.`;
+      // en-CA writes "2:07 p.m.", which already ends the sentence.
+      return `${who} was already scanned at ${time}${time.endsWith(".") ? "" : "."}`;
     }
   }
 }
