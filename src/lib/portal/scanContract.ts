@@ -12,6 +12,10 @@
 //   activities/{slug}        name, kind, isActive, maxScansPerUser
 //   scans/{uid}_{slug}_{n}   uid, activity, scannedAt, scannedBy
 //
+// Access (firestore.rules): a hacker can read only their own profile. The
+// other three collections are server only (Admin SDK), so nobody can look up
+// whose token is whose.
+//
 // The status check uses applications/{uid}.status, which already exists.
 // recordScan runs in a Firestore transaction so two volunteers scanning the
 // same hacker at once can't both get through.
