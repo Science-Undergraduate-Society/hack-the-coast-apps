@@ -98,6 +98,9 @@ export const REFERRAL_SOURCES = [
   "Other",
 ] as const;
 
+// Default limit for single-line answers (name, school, etc.). Sheets rejects
+// cells over 50,000 characters, so every text field needs some limit.
+export const TEXT_MAX_LENGTH = 200;
 export const SHORT_ANSWER_MAX_LENGTH = 300;
 export const PLAYLIST_SONG_MAX_LENGTH = 150;
 
@@ -210,13 +213,16 @@ export function validateApplication(data: unknown): ApplicationValidation {
 
   const text = (
     field: TextField,
-    { required = true, max }: { required?: boolean; max?: number } = {}
+    {
+      required = true,
+      max = TEXT_MAX_LENGTH,
+    }: { required?: boolean; max?: number } = {}
   ): string => {
     const raw = input[field];
     const value = typeof raw === "string" ? raw.trim() : "";
 
     if (required && value === "") errors[field] = "Required";
-    else if (max !== undefined && value.length > max) {
+    else if (value.length > max) {
       errors[field] = tooLong(max);
     }
 

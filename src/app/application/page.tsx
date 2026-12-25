@@ -13,6 +13,7 @@ import {
   PLAYLIST_SONG_MAX_LENGTH,
   REFERRAL_SOURCES,
   SHORT_ANSWER_MAX_LENGTH,
+  TEXT_MAX_LENGTH,
   YEAR_LEVELS,
   isApplicationOpen,
   validateApplication,
@@ -123,7 +124,7 @@ function TextField({
   onChange,
   type = "text",
   placeholder,
-  maxLength,
+  maxLength = TEXT_MAX_LENGTH,
   list,
   error,
 }: {
