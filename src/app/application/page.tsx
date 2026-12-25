@@ -286,6 +286,9 @@ export default function ApplicationPage() {
   // The server said applications are closed, even if our clock disagrees.
   const [serverClosed, setServerClosed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  // Sign-out was stopped because saving failed. Signing out again discards
+  // the unsaved changes, so a save that keeps failing can't trap anyone.
+  const [signOutBlocked, setSignOutBlocked] = useState(false);
 
   // Track edits so loading a draft doesn't trigger autosave.
   const versionRef = useRef(0);
@@ -320,6 +323,7 @@ export default function ApplicationPage() {
       setFieldErrors({});
       setSubmitError("");
       setServerClosed(false);
+      setSignOutBlocked(false);
       versionRef.current = 0;
       savedVersionRef.current = 0;
 
@@ -384,6 +388,7 @@ export default function ApplicationPage() {
       return next;
     });
 
+    setSignOutBlocked(false);
     setSaveStatus("unsaved");
   }
 
@@ -589,6 +594,16 @@ export default function ApplicationPage() {
       // Save unsaved edits first; after sign-out they can't be saved.
       if (!isLocked && versionRef.current > savedVersionRef.current) {
         await saveDraft({ ...draft }, versionRef.current);
+
+        // saveDraft reports failures through saveStatus instead of throwing.
+        if (
+          versionRef.current > savedVersionRef.current &&
+          !signOutBlocked
+        ) {
+          setSignOutBlocked(true);
+          setSigningOut(false);
+          return;
+        }
       }
 
       await signOut(auth);
@@ -694,6 +709,13 @@ export default function ApplicationPage() {
             }`}
           >
             {statusMessages[saveStatus]}
+          </p>
+        )}
+
+        {signOutBlocked && saveStatus === "error" && (
+          <p role="alert" className="mt-3 text-sm text-red-600">
+            Your latest changes couldn&apos;t be saved, so you&apos;re still
+            signed in. Retry the save, or sign out again to discard them.
           </p>
         )}
       </header>
