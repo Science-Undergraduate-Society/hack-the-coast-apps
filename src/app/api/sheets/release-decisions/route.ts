@@ -58,6 +58,16 @@ async function releaseOne(row: SheetDecisionRow): Promise<Outcome> {
     const current = snapshot.get("status") as ApplicationStatus;
 
     if (current === decision) return { kind: "unchanged", status: current };
+
+    // Accepted hackers who have since RSVP'd keep "accepted" in the Decision
+    // column. That decision was already released, so it's not a problem.
+    if (
+      decision === "accepted" &&
+      (current === "confirmed" || current === "declined")
+    ) {
+      return { kind: "unchanged", status: current };
+    }
+
     if (!canApplyDecision(current, decision)) {
       return { kind: "blocked", status: current };
     }
