@@ -1,0 +1,48 @@
+// Called by the "Hack the Coast → Sync applications" menu in the Google Sheet
+// (see scripts/google-sheets/release-decisions.gs).
+//
+// Submitting saves to Firestore first and then writes to the Sheet, so if the
+// Sheet write fails, the applicant is missing from the Sheet. This adds every
+// submitted application that isn't there. Running it twice is safe: applicants
+// who already have a row are skipped.
+
+import { NextRequest, NextResponse } from "next/server";
+import type { Application } from "@/lib/applicationSchema";
+import { getAdminDb } from "@/lib/firebaseAdmin";
+import { addMissingApplicationRows } from "@/lib/sheets";
+import { hasValidSheetSecret } from "@/lib/sheetsAuth";
+
+export const runtime = "nodejs";
+
+// Skip applications submitted this recently. Their submit request may still be
+// writing their row, and adding it here too would list them twice.
+const RECENT_MS = 60_000;
+
+export async function POST(request: NextRequest) {
+  if (!hasValidSheetSecret(request)) {
+    return NextResponse.json({ error: "Not authorized" }, { status: 401 });
+  }
+
+  try {
+    const snapshot = await getAdminDb()
+      .collection("applications")
+      .where("status", "!=", "draft")
+      .get();
+
+    const cutoff = new Date(Date.now() - RECENT_MS).toISOString();
+    const records = snapshot.docs
+      .map((doc) => ({ ...(doc.data() as Application), uid: doc.id }))
+      .filter((record) => (record.submittedAt ?? "") < cutoff)
+      .sort((a, b) =>
+        (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "")
+      );
+
+    return NextResponse.json(await addMissingApplicationRows(records));
+  } catch (error) {
+    console.error("Syncing applications failed:", error);
+    return NextResponse.json(
+      { error: "Syncing applications failed" },
+      { status: 500 }
+    );
+  }
+}

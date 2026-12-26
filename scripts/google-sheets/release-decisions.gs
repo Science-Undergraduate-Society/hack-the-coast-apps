@@ -1,14 +1,15 @@
 /**
- * Hack the Coast: adds a "Hack the Coast → Release decisions" menu to the
- * applications Sheet.
+ * Hack the Coast: adds a "Hack the Coast" menu to the applications Sheet, with
+ * "Release decisions" and "Sync applications".
  *
  * This file is not part of the Next.js app. Paste it into the Sheet's
  * Extensions → Apps Script editor. Setup steps are in the README under
- * "Organizer decisions".
+ * "Setting up the Sheet".
  *
- * Needs two Script properties (Apps Script → Project Settings → Script
+ * Needs three Script properties (Apps Script → Project Settings → Script
  * properties):
  *   RELEASE_URL     https://<deployed site>/api/sheets/release-decisions
+ *   SYNC_URL        https://<deployed site>/api/sheets/sync-applications
  *   RELEASE_SECRET  the same value as SHEETS_RELEASE_SECRET in the app
  */
 
@@ -16,6 +17,7 @@ function onOpen() {
   SpreadsheetApp.getUi()
     .createMenu('Hack the Coast')
     .addItem('Release decisions', 'releaseDecisions')
+    .addItem('Sync applications', 'syncApplications')
     .addToUi();
 }
 
@@ -31,37 +33,15 @@ function releaseDecisions() {
   );
   if (answer !== ui.Button.YES) return;
 
-  const properties = PropertiesService.getScriptProperties();
-  const url = properties.getProperty('RELEASE_URL');
-  const secret = properties.getProperty('RELEASE_SECRET');
+  const response = callPortal('RELEASE_URL');
+  if (!response) return;
 
-  if (!url || !secret) {
-    ui.alert(
-      'Not set up yet',
-      'Ask the dev team to add RELEASE_URL and RELEASE_SECRET in ' +
-        'Extensions → Apps Script → Project Settings → Script properties.',
-      ui.ButtonSet.OK
-    );
-    return;
-  }
+  const body = response.body;
 
-  const response = UrlFetchApp.fetch(url, {
-    method: 'post',
-    headers: { Authorization: 'Bearer ' + secret },
-    muteHttpExceptions: true,
-  });
-
-  let body = {};
-  try {
-    body = JSON.parse(response.getContentText());
-  } catch (error) {
-    // Not JSON. Handled below.
-  }
-
-  if (response.getResponseCode() !== 200) {
+  if (response.code !== 200) {
     ui.alert(
       'Release failed',
-      (body.error || 'The server responded with ' + response.getResponseCode()) +
+      (body.error || 'The server responded with ' + response.code) +
         '. Some decisions may not have been released. It is safe to try ' +
         'again. If it keeps failing, contact the dev team.',
       ui.ButtonSet.OK
@@ -75,4 +55,83 @@ function releaseDecisions() {
   }
 
   ui.alert('Done', message, ui.ButtonSet.OK);
+}
+
+// Adds submitted applications that are missing from the Sheet.
+function syncApplications() {
+  const ui = SpreadsheetApp.getUi();
+
+  // Two syncs at the same time could add the same applicant twice.
+  const lock = LockService.getDocumentLock();
+  if (!lock.tryLock(1000)) {
+    ui.alert(
+      'Already syncing',
+      'Someone else is syncing right now. Try again in a minute.',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  let response;
+  try {
+    response = callPortal('SYNC_URL');
+  } finally {
+    lock.releaseLock();
+  }
+  if (!response) return;
+
+  const body = response.body;
+
+  if (response.code !== 200) {
+    ui.alert(
+      'Sync failed',
+      (body.error || 'The server responded with ' + response.code) +
+        '. It is safe to try again. If it keeps failing, contact the dev team.',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
+  ui.alert(
+    'Done',
+    body.added + ' missing application(s) added, ' +
+      body.repaired + ' incomplete row(s) filled in.\n\n' +
+      'Applications submitted in the last minute are not included.',
+    ui.ButtonSet.OK
+  );
+}
+
+// Calls the portal at the URL stored in the given Script property. Returns the
+// response code and JSON body, or null (after telling the user) if the
+// Script properties are missing.
+function callPortal(urlProperty) {
+  const ui = SpreadsheetApp.getUi();
+  const properties = PropertiesService.getScriptProperties();
+  const url = properties.getProperty(urlProperty);
+  const secret = properties.getProperty('RELEASE_SECRET');
+
+  if (!url || !secret) {
+    ui.alert(
+      'Not set up yet',
+      'Ask the dev team to add ' + urlProperty + ' and RELEASE_SECRET in ' +
+        'Extensions → Apps Script → Project Settings → Script properties.',
+      ui.ButtonSet.OK
+    );
+    return null;
+  }
+
+  const response = UrlFetchApp.fetch(url, {
+    method: 'post',
+    headers: { Authorization: 'Bearer ' + secret },
+    muteHttpExceptions: true,
+  });
+
+  let body = {};
+  try {
+    body = JSON.parse(response.getContentText());
+  } catch (error) {
+    // Not JSON. The caller checks the response code.
+  }
+
+  return { code: response.getResponseCode(), body: body };
 }
