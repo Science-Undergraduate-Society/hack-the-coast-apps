@@ -87,6 +87,32 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Hacker portal: one profile per confirmed hacker, at profiles/{their uid}.
+    // Holds the hacker's own qrToken and name for the QR page. The server
+    // creates it on RSVP yes and is the only writer, so a hacker can't
+    // change or pick their own token.
+    match /profiles/{userId} {
+      allow read: if request.auth != null && request.auth.uid == userId;
+      allow write: if false;
+    }
+
+    // Server only. Every check-in and meal scan goes through the server
+    // (Admin SDK), so the client never needs these:
+    //   qrTokens/{qrToken}  maps a token to a uid. Readable by a client, this
+    //                       would let anyone with a token see whose it is.
+    //   activities/{slug}   which meals/check-ins exist and are switched on.
+    //   scans/{scanId}      the record of every scan.
+    // Listed explicitly so nobody opens them by accident later.
+    match /qrTokens/{qrToken} {
+      allow read, write: if false;
+    }
+    match /activities/{slug} {
+      allow read, write: if false;
+    }
+    match /scans/{scanId} {
+      allow read, write: if false;
+    }
+
     // Everything else is closed to the client by default.
   }
 }
