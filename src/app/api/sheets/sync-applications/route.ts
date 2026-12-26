@@ -4,12 +4,12 @@
 // Submitting saves to Firestore first and then writes to the Sheet, so if the
 // Sheet write fails, the applicant is missing from the Sheet. This adds every
 // submitted application that isn't there. Running it twice is safe: applicants
-// who already have a row are skipped.
+// who already have a complete row are skipped.
 
 import { NextRequest, NextResponse } from "next/server";
 import type { Application } from "@/lib/applicationSchema";
 import { getAdminDb } from "@/lib/firebaseAdmin";
-import { addMissingApplicationRows } from "@/lib/sheets";
+import { readDecisionRows, upsertApplicationRow } from "@/lib/sheets";
 import { hasValidSheetSecret } from "@/lib/sheetsAuth";
 
 export const runtime = "nodejs";
@@ -37,7 +37,21 @@ export async function POST(request: NextRequest) {
         (a.submittedAt ?? "").localeCompare(b.submittedAt ?? "")
       );
 
-    return NextResponse.json(await addMissingApplicationRows(records));
+    // A row with a UID but no name was only half written, so write it again.
+    const rows = await readDecisionRows();
+    const complete = new Set(
+      rows.filter((row) => row.name !== "").map((row) => row.uid)
+    );
+    const missing = records.filter((record) => !complete.has(record.uid));
+
+    // The Sheets API allows 60 writes a minute and a new row takes two, so with
+    // more than about 30 missing this can fail partway. Running it again a
+    // minute later continues where it stopped.
+    for (const record of missing) {
+      await upsertApplicationRow(record);
+    }
+
+    return NextResponse.json({ added: missing.length });
   } catch (error) {
     console.error("Syncing applications failed:", error);
     return NextResponse.json(

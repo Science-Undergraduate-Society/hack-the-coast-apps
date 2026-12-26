@@ -60,48 +60,32 @@ export async function upsertApplicationRow(record: ApplicationRecord) {
     (row, index) => index > 0 && row[0] === record.uid
   );
 
+  // Write only the server-written columns of a row. The organizer columns in
+  // between are never touched, even with blanks: writing "" into a Decision
+  // cell hides its dropdown.
+  const writeRuns = (rowNumber: number, runs: AppColumnRun[]) =>
+    runs.length === 0
+      ? Promise.resolve()
+      : sheets.spreadsheets.values.batchUpdate({
+          spreadsheetId,
+          requestBody: {
+            valueInputOption: "RAW",
+            data: runs.map((run) => ({
+              range: `${TAB}!${run.startLetter}${rowNumber}:${run.endLetter}${rowNumber}`,
+              values: [toSheetValues(record, run.fields)],
+            })),
+          },
+        });
+
   if (rowIndex !== -1) {
-    await writeRuns([{ rowNumber: rowIndex + 1, record }], APP_COLUMN_RUNS);
+    await writeRuns(rowIndex + 1, APP_COLUMN_RUNS);
     return;
   }
 
-  await appendApplicationRows([record]);
-}
-
-type RowWrite = { rowNumber: number; record: ApplicationRecord };
-
-// Writes only the server-written columns of each row, in one request. The
-// organizer columns in between are never touched, even with blanks: writing ""
-// into a Decision cell hides its dropdown.
-async function writeRuns(rows: RowWrite[], runs: AppColumnRun[]) {
-  if (rows.length === 0 || runs.length === 0) return;
-
-  const { sheets, spreadsheetId } = getSheetsConfig();
-
-  await sheets.spreadsheets.values.batchUpdate({
-    spreadsheetId,
-    requestBody: {
-      valueInputOption: "RAW",
-      data: rows.flatMap(({ rowNumber, record }) =>
-        runs.map((run) => ({
-          range: `${TAB}!${run.startLetter}${rowNumber}:${run.endLetter}${rowNumber}`,
-          values: [toSheetValues(record, run.fields)],
-        }))
-      ),
-    },
-  });
-}
-
-// Adds new applicants at the bottom of the Sheet.
-async function appendApplicationRows(records: ApplicationRecord[]) {
-  if (records.length === 0) return;
-
-  const { sheets, spreadsheetId } = getSheetsConfig();
-
-  // Append just the first run (starting with UID in column A) so Sheets picks
-  // the next empty rows for us, then fill in the rest of those rows.
-  // OVERWRITE fills existing empty rows instead of inserting new ones, so
-  // they keep the column-wide dropdown and protection.
+  // New applicant. Append just the first run (starting with UID in column A)
+  // so Sheets picks the next empty row for us, then fill in the rest of that
+  // row. OVERWRITE fills an existing empty row instead of inserting one, so
+  // the row keeps the column-wide dropdown and protection.
   const [firstRun, ...otherRuns] = APP_COLUMN_RUNS;
 
   const appended = await sheets.spreadsheets.values.append({
@@ -109,68 +93,17 @@ async function appendApplicationRows(records: ApplicationRecord[]) {
     range: `${TAB}!${firstRun.startLetter}:${firstRun.endLetter}`,
     valueInputOption: "RAW",
     insertDataOption: "OVERWRITE",
-    requestBody: {
-      values: records.map((record) => toSheetValues(record, firstRun.fields)),
-    },
+    requestBody: { values: [toSheetValues(record, firstRun.fields)] },
   });
 
   const updatedRange = appended.data.updates?.updatedRange ?? "";
-  const firstRow = Number(updatedRange.match(/![A-Z]+(\d+)/)?.[1]);
+  const rowNumber = Number(updatedRange.match(/![A-Z]+(\d+)/)?.[1]);
 
-  if (!firstRow) {
+  if (!rowNumber) {
     throw new Error(`Couldn't tell which row was added: "${updatedRange}"`);
   }
 
-  await writeRuns(
-    records.map((record, index) => ({ rowNumber: firstRow + index, record })),
-    otherRuns
-  );
-}
-
-// Adds a row for every given applicant who isn't in the Sheet, and fills in
-// rows that were only half written. Complete rows are left alone. Uses a fixed
-// number of requests however many rows are missing, because the Sheets API
-// only allows 60 writes a minute.
-export async function addMissingApplicationRows(records: ApplicationRecord[]) {
-  const { sheets, spreadsheetId } = getSheetsConfig();
-
-  const response = await sheets.spreadsheets.values.get({
-    spreadsheetId,
-    range: `${TAB}!A2:${LAST_SHEET_COLUMN}`,
-  });
-
-  const uidIndex = sheetColumnIndex("uid");
-  const submittedAtIndex = sheetColumnIndex("submittedAt");
-  const rowsByUid = new Map<string, { rowNumber: number; complete: boolean }>();
-
-  (response.data.values ?? []).forEach((row, index) => {
-    const uid = String(row[uidIndex] ?? "").trim();
-    if (uid === "" || rowsByUid.has(uid)) return;
-
-    rowsByUid.set(uid, {
-      rowNumber: index + 2,
-      // Adding a row takes two writes, and Submitted At is in the second. If
-      // it's blank, the second write failed.
-      complete: String(row[submittedAtIndex] ?? "") !== "",
-    });
-  });
-
-  const missing: ApplicationRecord[] = [];
-  const halfWritten: RowWrite[] = [];
-
-  for (const record of records) {
-    const row = rowsByUid.get(record.uid);
-
-    if (!row) missing.push(record);
-    else if (!row.complete) {
-      halfWritten.push({ rowNumber: row.rowNumber, record });
-    }
-  }
-
-  await writeRuns(halfWritten, APP_COLUMN_RUNS);
-  await appendApplicationRows(missing);
-
-  return { added: missing.length, repaired: halfWritten.length };
+  await writeRuns(rowNumber, otherRuns);
 }
 
 export type SheetDecisionRow = {

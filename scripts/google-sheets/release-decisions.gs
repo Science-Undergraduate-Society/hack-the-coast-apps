@@ -86,7 +86,8 @@ function syncApplications() {
     ui.alert(
       'Sync failed',
       (body.error || 'The server responded with ' + response.code) +
-        '. It is safe to try again. If it keeps failing, contact the dev team.',
+        '. Wait a minute and try again. If it keeps failing, contact the ' +
+        'dev team.',
       ui.ButtonSet.OK
     );
     return;
@@ -94,8 +95,7 @@ function syncApplications() {
 
   ui.alert(
     'Done',
-    body.added + ' missing application(s) added, ' +
-      body.repaired + ' incomplete row(s) filled in.\n\n' +
+    body.added + ' missing application(s) added.\n\n' +
       'Applications submitted in the last minute are not included.',
     ui.ButtonSet.OK
   );
