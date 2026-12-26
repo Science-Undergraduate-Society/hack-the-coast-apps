@@ -95,6 +95,10 @@ function draftFromDoc(data: Record<string, unknown>): ApplicationDraft {
   return draft as ApplicationDraft;
 }
 
+// How long to wait after the last edit before autosaving. Every save counts
+// towards Firestore's free limit of 20,000 writes a day, shared by everyone.
+const AUTOSAVE_DELAY_MS = 3000;
+
 const PRONOUN_SUGGESTIONS = ["she/her", "he/him", "they/them"];
 
 const inputClass = "w-full rounded border p-3";
@@ -297,6 +301,10 @@ export default function ApplicationPage() {
   // Keep Firestore writes in order.
   const saveQueueRef = useRef<Promise<void>>(Promise.resolve());
 
+  // The autosave that's waiting for its timer, so it can run early if the
+  // applicant leaves the page.
+  const pendingSaveRef = useRef<(() => void) | null>(null);
+
   // Set synchronously on submit click so a pending autosave can't start.
   const submittingRef = useRef(false);
 
@@ -446,8 +454,10 @@ export default function ApplicationPage() {
     [user, loadError]
   );
 
-  // Autosave one second after the applicant stops typing.
+  // Autosave shortly after the applicant stops typing.
   useEffect(() => {
+    pendingSaveRef.current = null;
+
     if (loading || !user || loadError) return;
     if (isLocked || submitting) return;
     if (saveStatus !== "unsaved") return;
@@ -455,9 +465,13 @@ export default function ApplicationPage() {
     const snapshot = { ...draft };
     const version = versionRef.current;
 
-    const timer = window.setTimeout(() => {
+    const save = () => {
+      pendingSaveRef.current = null;
       void saveDraft(snapshot, version);
-    }, 1000);
+    };
+
+    pendingSaveRef.current = save;
+    const timer = window.setTimeout(save, AUTOSAVE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
   }, [
@@ -470,6 +484,22 @@ export default function ApplicationPage() {
     saveStatus,
     saveDraft,
   ]);
+
+  // Don't wait for the timer if the applicant switches tabs, closes the page
+  // or follows a link to another page.
+  useEffect(() => {
+    const saveNow = () => pendingSaveRef.current?.();
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "hidden") saveNow();
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+
+    return () => {
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+      saveNow();
+    };
+  }, []);
 
   // Scroll to the first field with an error, once the form is enabled again.
   useEffect(() => {

@@ -109,9 +109,8 @@ export async function POST(request: NextRequest) {
   try {
     await upsertApplicationRow({ uid, ...outcome.application });
   } catch (error) {
-    // TODO: Retry unsynced rows, e.g. a job or admin route that upserts every
-    // non-draft application, or a `sheetSynced` flag on the doc to find them.
-    // Until then, search the logs for this message and rerun the upsert.
+    // Organizers can add the missing row with "Hack the Coast → Sync
+    // applications" in the Sheet (see api/sheets/sync-applications).
     console.error(`Sheet sync failed after submit for ${uid}:`, error);
     return NextResponse.json({ submitted: true, sheetSynced: false });
   }

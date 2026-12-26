@@ -74,7 +74,7 @@ Local dev writes to your own copy of the Sheet, never the club Sheet.
 2. Share the copy with your `GOOGLE_SERVICE_ACCOUNT_EMAIL` as **Editor**, with **Notify people** unticked. Google warns that editors can modify and run the attached Apps Script. That's expected.
 3. Copying resets the protection so that only you can edit. Go to Data → Protect sheets and ranges → the `Applications` protection → **Change permissions**, and add the service account under **Custom**. Without this, the app's writes fail with a protected-cell error.
 4. Delete any applicant rows the copy brought over, leaving only the header row.
-5. The copy includes the "Hack the Coast Release" Apps Script and may include its script properties. In the copy, open Extensions → Apps Script → Project Settings → Script properties, and delete `RELEASE_URL` and `RELEASE_SECRET` if they're there. Otherwise the copy's **Release decisions** menu would call the live site, which releases decisions from the club Sheet. If Apps Script shows "unable to open the file", you're signed into several Google accounts. Open the copy in a window signed into only the owning account.
+5. The copy includes the "Hack the Coast Release" Apps Script and may include its script properties. In the copy, open Extensions → Apps Script → Project Settings → Script properties, and delete `RELEASE_URL`, `SYNC_URL` and `RELEASE_SECRET` if they're there. Otherwise the copy's **Hack the Coast** menu would call the live site, which releases decisions from the club Sheet. If Apps Script shows "unable to open the file", you're signed into several Google accounts. Open the copy in a window signed into only the owning account.
 6. Put the copy's ID in your `.env` as `GOOGLE_SHEETS_ID`.
 7. Generate your own `SHEETS_RELEASE_SECRET` with `openssl rand -hex 32`. Don't use the production secret locally. Test releases with the [curl command](#setting-up-the-sheet-once-per-event) against localhost (Apps Script can't reach `localhost`). An empty copy returns `{"released":0,"problems":[]}`.
 
@@ -96,7 +96,7 @@ Every field, status and Sheet column is defined in [`src/lib/applicationSchema.t
 - **The Google Sheet is where organizers review applicants and make decisions.** Once an applicant submits, the server writes one row for them. It updates that same row (matched by UID in column A) whenever their data or status changes, using `upsertApplicationRow` in [`src/lib/sheets.ts`](src/lib/sheets.ts).
 - **Each column has one owner.** The server writes the applicant's answers and `Status`. Organizers edit only `Decision` and `Organizer Notes`, and the server never writes those. The server-written columns are protected so organizers can't change them by accident.
 - **Drafts are not in the Sheet.** It only shows applications from `submitted` onward.
-- **Submitting goes through the server.** [`/api/applications/submit`](src/app/api/applications/submit/route.ts) validates the applicant's saved draft with `validateApplication`, sets `status` to `submitted` and then writes their row. If the Sheet write fails, the application still counts as submitted and the error is logged with the UID.
+- **Submitting goes through the server.** [`/api/applications/submit`](src/app/api/applications/submit/route.ts) validates the applicant's saved draft with `validateApplication`, sets `status` to `submitted` and then writes their row. If the Sheet write fails, the application still counts as submitted and the error is logged with the UID. An organizer can then add the missing row (see [Missing applications](#missing-applications)).
 - **Deadline.** Set `APPLICATION_DEADLINE` in `applicationSchema.ts` to close applications. After it passes, submit returns 403 and the form becomes read-only. `null` keeps applications open.
 - **Columns are matched by position, not by name.** Row 1 must contain the headers from `SHEET_COLUMNS`, in that order. When you add a column, add it to the end of `SHEET_COLUMNS` and add its header to the Sheet in the same position.
 
@@ -122,6 +122,10 @@ Rules for releasing:
 - A decision only applies to `submitted` or `waitlisted` applicants. An applicant who has already been accepted, rejected, confirmed or declined is left alone, and their row is listed in the popup. This means a release can't undo a decision the applicant has already seen.
 - Releasing again is safe. Decisions that were already released are skipped.
 
+### Missing applications
+
+If someone submitted but isn't in the Sheet, click **Hack the Coast → Sync applications**. It adds every submitted application that has no row and fills in rows that were only half written. Complete rows, decisions and notes are left alone, so it's safe to run at any time. Applications submitted in the last minute are skipped, because their row may still be being written.
+
 ### Setting up the Sheet (once per event)
 
 Do this in the club account's Sheet. Developers don't set up a Sheet from scratch; they copy the club Sheet instead (see [Make your own test Sheet](#6-make-your-own-test-sheet)).
@@ -135,19 +139,19 @@ Do this in the club account's Sheet. Developers don't set up a Sheet from scratc
 2. **Decision dropdown.** Select column `D` from row 2 down (`D2:D`). Then go to Data → Data validation → Add rule → Dropdown, with options `accepted`, `waitlisted` and `rejected`, and set it to **Reject the input**.
 3. **Protect the server columns.** Go to Data → Protect sheets and ranges → Sheet → `Applications`. Tick **Except certain cells** and add `D2:E`. Under **Set permissions**, restrict editing to the club account **and** `GOOGLE_SERVICE_ACCOUNT_EMAIL`. If you leave out the service account, the app can't write rows.
 4. **Share** the Sheet with organizers as **Editor**. They can only change Decision and Organizer Notes.
-5. **Add the Release decisions menu.**
+5. **Add the Hack the Coast menu.**
    1. Go to Extensions → Apps Script. Replace the contents of `Code.gs` with [`scripts/google-sheets/release-decisions.gs`](scripts/google-sheets/release-decisions.gs) and save.
-   2. Go to Project Settings → Script properties. Add `RELEASE_URL` (`https://<deployed site>/api/sheets/release-decisions`) and `RELEASE_SECRET` (the same value as `SHEETS_RELEASE_SECRET` in the deployed app).
+   2. Go to Project Settings → Script properties. Add `RELEASE_URL` (`https://<deployed site>/api/sheets/release-decisions`), `SYNC_URL` (`https://<deployed site>/api/sheets/sync-applications`) and `RELEASE_SECRET` (the same value as `SHEETS_RELEASE_SECRET` in the deployed app).
    3. Reload the Sheet. The **Hack the Coast** menu appears, and Google asks for permission the first time someone uses it.
 
-The menu only works against the deployed site, because Apps Script runs on Google's servers and can't reach `localhost`. To test a release locally, call the endpoint yourself:
+The menu only works against the deployed site, because Apps Script runs on Google's servers and can't reach `localhost`. To test a release locally, call the endpoint yourself (for a sync, use `sync-applications` instead):
 
 ```bash
 curl -X POST http://localhost:3000/api/sheets/release-decisions \
   -H "Authorization: Bearer <your SHEETS_RELEASE_SECRET>"
 ```
 
-Anyone who can edit the Sheet can open its Apps Script and see `RELEASE_SECRET`. That's acceptable, because the secret only triggers a release, which they can already do from the menu. Don't reuse it anywhere else.
+Anyone who can edit the Sheet can open its Apps Script and see `RELEASE_SECRET`. That's acceptable, because the secret only triggers a release or a sync, which they can already do from the menu. Don't reuse it anywhere else.
 
 ## Firestore security rules
 
