@@ -2,7 +2,7 @@
 
 Applicant portal for Hack the Coast. Applicants sign in with Firebase Auth, fill out an application that autosaves to Firestore, and application data is written to Google Sheets.
 
-Built with Next.js, Firebase (Auth + Firestore) and the Google Sheets API.
+Built with Next.js, Firebase (Auth, Firestore and Storage) and the Google Sheets API.
 
 ## Setup
 
@@ -97,6 +97,7 @@ Every field, status and Sheet column is defined in [`src/lib/applicationSchema.t
 - **Each column has one owner.** The server writes the applicant's answers and `Status`. Organizers edit only `Decision` and `Organizer Notes`, and the server never writes those. The server-written columns are protected so organizers can't change them by accident.
 - **Drafts are not in the Sheet.** It only shows applications from `submitted` onward.
 - **Submitting goes through the server.** [`/api/applications/submit`](src/app/api/applications/submit/route.ts) validates the applicant's saved draft with `validateApplication`, sets `status` to `submitted` and then writes their row. If the Sheet write fails, the application still counts as submitted and the error is logged with the UID. An organizer can then add the missing row (see [Missing applications](#missing-applications)).
+- **Resumes are optional PDFs in Firebase Storage**, at `resumes/{uid}.pdf`. On submit, the server checks whether the applicant uploaded one and puts its link in the `Resume` column (see [Resumes](#resumes)).
 - **Deadline.** Set `APPLICATION_DEADLINE` in `applicationSchema.ts` to close applications. After it passes, submit returns 403 and the form becomes read-only. `null` keeps applications open.
 - **Columns are matched by position, not by name.** Row 1 must contain the headers from `SHEET_COLUMNS`, in that order. When you add a column, add it to the end of `SHEET_COLUMNS` and add its header to the Sheet in the same position.
 
@@ -170,3 +171,21 @@ npx firebase-tools deploy --only firestore:rules --project htc-hack-application
 ```
 
 You can also paste the rules into Firebase console → Firestore Database → Rules and click **Publish**.
+
+## Resumes
+
+Applicants upload straight from the browser to Firebase Storage. The rules are in [`storage.rules`](storage.rules): applicants can only access their own resume, it must be a PDF of 5 MB or less, and it can't be changed after they submit.
+
+### Setting up Storage (once per Firebase project)
+
+Do this before deploying the resume field, or uploads will fail.
+
+1. Upgrade the project to the Blaze plan, which Storage requires, and set a budget alert.
+2. Firebase console → Storage → **Get started**. Choose production mode. Check that the bucket name matches `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET` in the deployed app.
+3. Deploy the rules. If it asks to let Storage rules read Firestore, say yes: that's how resumes get locked after submitting.
+
+   ```bash
+   npx firebase-tools deploy --only storage --project htc-hack-application
+   ```
+
+4. Give organizers access. Google Cloud console → Cloud Storage → the bucket → Permissions → **Grant access**, with the role **Storage Object Viewer**. Resume links in the Sheet only open for Google accounts on this list, so a leaked link doesn't expose anyone's resume.

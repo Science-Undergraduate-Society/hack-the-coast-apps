@@ -21,10 +21,10 @@ import {
   type ApplicationErrors,
   type ApplicationStatus,
 } from "@/lib/applicationSchema";
+import ResumeField from "./ResumeField";
 
 // What the applicant can edit and what autosave writes to applications/{uid}.
-// Server-only fields (email, submittedAt) are left out, and so is resumeUrl
-// until the team decides how resume upload works.
+// Server-only fields (email, submittedAt, resumeUrl) are left out.
 //
 // firestore.rules (hasOnlyDraftFields) must list exactly these fields.
 //
@@ -286,6 +286,7 @@ export default function ApplicationPage() {
   const [loadError, setLoadError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<ApplicationErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [resumeBusy, setResumeBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   // The server said applications are closed, even if our clock disagrees.
   const [serverClosed, setServerClosed] = useState(false);
@@ -548,7 +549,7 @@ export default function ApplicationPage() {
   }
 
   async function submitApplication() {
-    if (!user || submitting || isLocked) return;
+    if (!user || submitting || resumeBusy || isLocked) return;
 
     setSubmitError("");
 
@@ -929,6 +930,12 @@ export default function ApplicationPage() {
             options={REFERRAL_SOURCES}
             onChange={(value) => updateField("referralSource", value)}
           />
+
+          <ResumeField
+            userId={user.uid}
+            busy={resumeBusy}
+            onBusyChange={setResumeBusy}
+          />
         </section>
 
         <section className="space-y-5">
@@ -1061,7 +1068,7 @@ export default function ApplicationPage() {
           <button
             type="button"
             onClick={() => void submitApplication()}
-            disabled={submitting}
+            disabled={submitting || resumeBusy}
             className="w-full rounded bg-blue-600 px-5 py-3 font-medium text-white disabled:opacity-50"
           >
             {submitting ? "Submitting…" : "Submit Application"}

@@ -1,0 +1,44 @@
+rules_version = '2';
+
+// Cloud Storage security rules for Hack the Coast resumes.
+//
+// These rules only apply to the client SDK (the browser). The server and
+// organizers get access through Google Cloud permissions instead.
+//
+// Deploy with: npx firebase-tools deploy --only storage --project <project-id>
+
+service firebase.storage {
+  match /b/{bucket}/o {
+
+    // One resume per applicant, stored at resumes/{their uid}.pdf. Uploading
+    // again replaces it. The path must match resumePath in
+    // src/lib/applicationSchema.ts.
+    match /resumes/{fileName} {
+
+      function isOwner() {
+        return request.auth != null && fileName == request.auth.uid + '.pdf';
+      }
+
+      // Like the application itself, the resume is locked once submitted.
+      // Someone who hasn't saved anything yet has no application document.
+      function isDraft() {
+        let path = /databases/(default)/documents/applications/$(request.auth.uid);
+        return !firestore.exists(path)
+          || firestore.get(path).data.status == 'draft';
+      }
+
+      allow read: if isOwner();
+
+      // The size limit must match RESUME_MAX_BYTES in
+      // src/lib/applicationSchema.ts.
+      allow create, update: if isOwner()
+        && isDraft()
+        && request.resource.contentType == 'application/pdf'
+        && request.resource.size <= 5 * 1024 * 1024;
+
+      allow delete: if isOwner() && isDraft();
+    }
+
+    // Everything else is closed to the client by default.
+  }
+}
