@@ -99,6 +99,7 @@ Every field, status and Sheet column is defined in [`src/lib/applicationSchema.t
 - **Submitting goes through the server.** [`/api/applications/submit`](src/app/api/applications/submit/route.ts) validates the applicant's saved draft with `validateApplication`, sets `status` to `submitted` and then writes their row. If the Sheet write fails, the application still counts as submitted and the error is logged with the UID. An organizer can then add the missing row (see [Missing applications](#missing-applications)).
 - **Deadline.** Set `APPLICATION_DEADLINE` in `applicationSchema.ts` to close applications. After it passes, submit returns 403 and the form becomes read-only. `null` keeps applications open.
 - **Columns are matched by position, not by name.** Row 1 must contain the headers from `SHEET_COLUMNS`, in that order. When you add a column, add it to the end of `SHEET_COLUMNS` and add its header to the Sheet in the same position.
+- **Opening date.** Set `APPLICATION_OPENS` the same way as the deadline. Until then, submit returns 403 and the form is read-only and shows the date. `null` means there's no opening date. Either change needs a deploy.
 
 Statuses:
 
