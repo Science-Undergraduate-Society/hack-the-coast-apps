@@ -15,6 +15,7 @@ import {
   SHORT_ANSWER_MAX_LENGTH,
   TEXT_MAX_LENGTH,
   YEAR_LEVELS,
+  closedMessage,
   isApplicationOpen,
   validateApplication,
   type ApplicantAnswers,
@@ -764,7 +765,7 @@ export default function ApplicationPage() {
 
       {isClosed && (
         <div role="status" className="rounded border border-gray-400 p-4">
-          <p className="font-medium">Applications are closed.</p>
+          <p className="font-medium">{closedMessage()}</p>
         </div>
       )}
 
