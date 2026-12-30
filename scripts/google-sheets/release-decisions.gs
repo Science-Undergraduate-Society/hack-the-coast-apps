@@ -82,6 +82,17 @@ function syncApplications() {
 
   const body = response.body;
 
+  // Google limits how fast rows can be written, so a big sync takes a few runs.
+  if (response.code !== 200 && body.added > 0) {
+    ui.alert(
+      'Not finished yet',
+      body.added + ' missing application(s) added so far. Wait a minute, then ' +
+        'click Sync applications again. Repeat until it says "Done".',
+      ui.ButtonSet.OK
+    );
+    return;
+  }
+
   if (response.code !== 200) {
     ui.alert(
       'Sync failed',

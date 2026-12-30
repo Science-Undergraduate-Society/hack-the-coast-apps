@@ -23,6 +23,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Not authorized" }, { status: 401 });
   }
 
+  let added = 0;
+
   try {
     const snapshot = await getAdminDb()
       .collection("applications")
@@ -49,13 +51,15 @@ export async function POST(request: NextRequest) {
     // minute later continues where it stopped.
     for (const record of missing) {
       await upsertApplicationRow(record);
+      added++;
     }
 
-    return NextResponse.json({ added: missing.length });
+    return NextResponse.json({ added });
   } catch (error) {
     console.error("Syncing applications failed:", error);
+    // The menu uses added to tell organizers a big sync is making progress.
     return NextResponse.json(
-      { error: "Syncing applications failed" },
+      { error: "Syncing applications failed", added },
       { status: 500 }
     );
   }

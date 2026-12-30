@@ -127,6 +127,8 @@ Rules for releasing:
 
 If someone submitted but isn't in the Sheet, click **Hack the Coast → Sync applications**. It adds every submitted application that has no row and fills in rows that were only half written. Complete rows, decisions and notes are left alone, so it's safe to run at any time. Applications submitted in the last minute are skipped, because their row may still be being written.
 
+When many people submit at once, most of their rows will be missing at first, because Google limits how fast rows can be written. Each sync adds about 30. If it says "Not finished yet", wait a minute and run it again until it says "Done".
+
 ### Setting up the Sheet (once per event)
 
 Do this in the club account's Sheet. Developers don't set up a Sheet from scratch; they copy the club Sheet instead (see [Make your own test Sheet](#6-make-your-own-test-sheet)).
