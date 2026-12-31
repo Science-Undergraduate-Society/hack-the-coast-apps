@@ -85,6 +85,10 @@ export type RsvpChoice = (typeof RSVP_CHOICES)[number];
 
 export const RSVP_TEXT_MAX_LENGTH = 100;
 
+// The AMS waiver, which has a signature line for a parent or guardian.
+export const WAIVER_URL =
+  "https://docs.google.com/document/d/1oCZjCkPWIiH0sSzyLJ-i1R8dmtWS7udX/edit";
+
 // ---------------------------------------------------------------------------
 // Fields
 // ---------------------------------------------------------------------------
@@ -173,9 +177,8 @@ export type Application = {
   emergencyContactName?: string;
   emergencyContactPhone?: string;
   emergencyContactRelationship?: string;
-  consentRsvpForm?: boolean; // the hack team's consent form
-  // TODO: parent consent for hackers under 19. How we collect it is still
-  // open, so there's no field yet.
+  consentRsvpForm?: boolean; // the waiver at WAIVER_URL
+  under19?: boolean; // needs a parent's signature on the waiver
 };
 
 // An application plus the applicant's UID, which is what a Sheet row holds.
@@ -245,6 +248,7 @@ export type ApplicantAnswers = Omit<
   | "emergencyContactPhone"
   | "emergencyContactRelationship"
   | "consentRsvpForm"
+  | "under19"
 >;
 
 export type ApplicationErrors = Partial<Record<keyof ApplicantAnswers, string>>;
@@ -465,6 +469,7 @@ export const SHEET_COLUMNS = [
   { field: "emergencyContactPhone", header: "Emergency Contact Phone" },
   { field: "emergencyContactRelationship", header: "Emergency Contact Relationship" },
   { field: "consentRsvpForm", header: "RSVP Consent Form" },
+  { field: "under19", header: "Under 19" },
 ] as const satisfies readonly (AppColumn | OrganizerColumn)[];
 
 // Turns a 1-based column number into its letter: 1 → A, 27 → AA.

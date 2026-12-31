@@ -5,6 +5,7 @@ import { auth } from "@/lib/firebase";
 import {
   RSVP_DEADLINE,
   RSVP_TEXT_MAX_LENGTH,
+  WAIVER_URL,
   isRsvpOpen,
   type RsvpChoice,
 } from "@/lib/applicationSchema";
@@ -23,6 +24,7 @@ export default function RsvpSection({
   const [contactPhone, setContactPhone] = useState("");
   const [contactRelationship, setContactRelationship] = useState("");
   const [consent, setConsent] = useState(false);
+  const [under19, setUnder19] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -57,6 +59,7 @@ export default function RsvpSection({
                 emergencyContactPhone: contactPhone,
                 emergencyContactRelationship: contactRelationship,
                 consentRsvpForm: consent,
+                under19: under19 === "yes",
               }
             : { choice }
         ),
@@ -166,7 +169,30 @@ export default function RsvpSection({
             />
           </div>
 
-          {/* TODO: link the consent form once the hack team shares it. */}
+          <div>
+            <label htmlFor="under19" className="mb-2 block font-medium">
+              Will you be under 19 on February 27, 2027?
+            </label>
+            <select
+              id="under19"
+              required
+              value={under19}
+              onChange={(e) => setUnder19(e.target.value)}
+              className="w-full rounded border p-3"
+            >
+              <option value="">Select an answer</option>
+              <option value="yes">Yes</option>
+              <option value="no">No</option>
+            </select>
+          </div>
+
+          {under19 === "yes" && (
+            <p className="text-sm">
+              Please print the waiver, sign it with a parent or guardian, and
+              bring it to check-in.
+            </p>
+          )}
+
           <label className="flex items-start gap-3">
             <input
               type="checkbox"
@@ -175,15 +201,19 @@ export default function RsvpSection({
               onChange={(e) => setConsent(e.target.checked)}
               className="mt-1"
             />
-            <span>I have read and agree to the Hack the Coast consent form.</span>
+            <span>
+              I have read and agree to the{" "}
+              <a
+                href={WAIVER_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
+                Hack the Coast waiver
+              </a>
+              .
+            </span>
           </label>
-
-          {/* TODO: parent consent for hackers under 19. How we collect it is
-              still open. */}
-          <p className="text-sm opacity-70">
-            If you&apos;re under 19, we&apos;ll also need consent from a parent
-            or guardian. We&apos;ll contact you about this.
-          </p>
 
           <div className="flex gap-3">
             <button

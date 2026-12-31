@@ -25,6 +25,7 @@ type RsvpAnswers = Pick<
   | "emergencyContactPhone"
   | "emergencyContactRelationship"
   | "consentRsvpForm"
+  | "under19"
 >;
 
 // An error whose message is safe to show the applicant.
@@ -46,7 +47,7 @@ function text(value: unknown): string {
 }
 
 // Checks the request body. Declining needs no answers; confirming needs an
-// emergency contact and the consent form.
+// emergency contact, the waiver, and whether they're under 19.
 function parseBody(body: unknown): { choice: RsvpChoice; answers: RsvpAnswers } {
   const data = (body ?? {}) as Record<string, unknown>;
 
@@ -78,12 +79,16 @@ function parseBody(body: unknown): { choice: RsvpChoice; answers: RsvpAnswers } 
   }
 
   if (data.consentRsvpForm !== true) {
-    throw new RsvpError("You need to agree to the consent form.", 400);
+    throw new RsvpError("You need to agree to the waiver.", 400);
+  }
+
+  if (typeof data.under19 !== "boolean") {
+    throw new RsvpError("Tell us whether you'll be under 19.", 400);
   }
 
   return {
     choice: "confirmed",
-    answers: { ...answers, consentRsvpForm: true },
+    answers: { ...answers, consentRsvpForm: true, under19: data.under19 },
   };
 }
 

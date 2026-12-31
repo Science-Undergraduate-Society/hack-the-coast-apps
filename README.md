@@ -147,9 +147,9 @@ Do this in the club account's Sheet. Developers don't set up a Sheet from scratc
    1. Go to Extensions → Apps Script. Replace the contents of `Code.gs` with [`scripts/google-sheets/release-decisions.gs`](scripts/google-sheets/release-decisions.gs) and save.
    2. Go to Project Settings → Script properties. Add `RELEASE_URL` (`https://<deployed site>/api/sheets/release-decisions`), `SYNC_URL` (`https://<deployed site>/api/sheets/sync-applications`) and `RELEASE_SECRET` (the same value as `SHEETS_RELEASE_SECRET` in the deployed app).
    3. Reload the Sheet. The **Hack the Coast** menu appears, and Google asks for permission the first time someone uses it.
-6. **RSVP columns (AG–AK).** Sheets set up before the RSVP step stop at column AF, but the server writes every column through AK on each submit and RSVP, so those writes can fail with a grid-limits error. If row 1 ends at AF:
-   1. Right-click column AF → **Insert 1 column right**, five times, so the Sheet has columns up to AK.
-   2. Type these headers into row 1, AG to AK, in this order: `RSVP At`, `Emergency Contact Name`, `Emergency Contact Phone`, `Emergency Contact Relationship`, `RSVP Consent Form`.
+6. **RSVP columns (AG–AL).** Sheets set up before the RSVP step stop at column AF, but the server writes every column through AL on each submit and RSVP, so those writes can fail with a grid-limits error. If row 1 ends at AF:
+   1. Right-click column AF → **Insert 1 column right**, six times, so the Sheet has columns up to AL.
+   2. Type these headers into row 1, AG to AL, in this order: `RSVP At`, `Emergency Contact Name`, `Emergency Contact Phone`, `Emergency Contact Relationship`, `RSVP Consent Form`, `Under 19`.
 
    The new columns are server-written, and the protection from step 3 already covers them.
 
