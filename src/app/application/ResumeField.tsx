@@ -16,16 +16,18 @@ import { storage } from "@/lib/firebase";
 // resumeUrl itself, so an applicant can't put their own link in the Sheet.
 export default function ResumeField({
   userId,
+  fileName,
+  onFileNameChange,
   busy,
   onBusyChange,
 }: {
   userId: string;
+  fileName: string | null; // null means no resume is uploaded
+  onFileNameChange: (name: string | null) => void;
   busy: boolean;
   onBusyChange: (busy: boolean) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
-  // null means no resume is uploaded.
-  const [fileName, setFileName] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   // Show the resume uploaded on an earlier visit.
@@ -34,7 +36,7 @@ export default function ResumeField({
 
     getMetadata(ref(storage, resumePath(userId)))
       .then((metadata) => {
-        if (active) setFileName(metadata.customMetadata?.name ?? "resume.pdf");
+        if (active) onFileNameChange(metadata.customMetadata?.name ?? "resume.pdf");
       })
       .catch((error: StorageError) => {
         if (error.code === "storage/object-not-found") return;
@@ -47,7 +49,7 @@ export default function ResumeField({
     return () => {
       active = false;
     };
-  }, [userId]);
+  }, [userId, onFileNameChange]);
 
   async function upload(file: File) {
     setError("");
@@ -68,7 +70,7 @@ export default function ResumeField({
         contentType: file.type,
         customMetadata: { name: file.name },
       });
-      setFileName(file.name);
+      onFileNameChange(file.name);
     } catch (error) {
       console.error("Failed to upload resume:", error);
       setError("Couldn't upload your resume. Please try again.");
@@ -83,7 +85,7 @@ export default function ResumeField({
 
     try {
       await deleteObject(ref(storage, resumePath(userId)));
-      setFileName(null);
+      onFileNameChange(null);
     } catch (error) {
       console.error("Failed to remove resume:", error);
       setError("Couldn't remove your resume. Please try again.");
@@ -94,10 +96,6 @@ export default function ResumeField({
 
   return (
     <div>
-      <label htmlFor="resume" className="mb-2 block font-medium">
-        Resume (optional)
-      </label>
-
       {/* TODO: Replace with the official wording once the team confirms who
           resumes are shared with. */}
       <p id="resume-help" className="mb-2 text-sm opacity-70">
@@ -125,7 +123,7 @@ export default function ResumeField({
           onClick={() => inputRef.current?.click()}
           disabled={busy}
           aria-describedby="resume-help"
-          className="rounded border px-4 py-2 disabled:opacity-50"
+          className="min-h-11 rounded-[10px] border border-white/30 px-4 disabled:opacity-50"
         >
           {fileName ? "Replace resume" : "Upload resume"}
         </button>
@@ -147,7 +145,7 @@ export default function ResumeField({
       </p>
 
       {error && (
-        <p role="alert" className="mt-1 text-sm text-red-600">
+        <p role="alert" className="dive-err mt-1">
           {error}
         </p>
       )}

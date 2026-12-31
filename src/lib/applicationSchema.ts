@@ -137,6 +137,7 @@ export type Application = {
   resumeUrl: string; // optional, link to the file, set by the server on submit
 
   // Short answers (SHORT_ANSWER_MAX_LENGTH chars, all required except the song)
+  whyJoin: string;
   hopeToLearn: string;
   recentChallenge: string;
   teamRole: string;
@@ -156,21 +157,49 @@ export type Application = {
 export type ApplicationRecord = Application & { uid: string };
 
 // ---------------------------------------------------------------------------
-// Deadline
+// Opening date and deadline
 // ---------------------------------------------------------------------------
 
-// When applications close, as an ISO timestamp with a time zone offset, e.g.
-// "2027-01-15T23:59:00-08:00" (Vancouver is -08:00 in winter, -07:00 in
-// summer). null means applications stay open.
+// When applications open and close, as ISO timestamps with a time zone
+// offset, e.g. "2027-01-15T23:59:00-07:00". Vancouver is -07:00 all year:
+// B.C. stopped changing its clocks in 2026. null means there's no opening date
+// or no deadline.
 //
-// After the deadline, the submit route refuses submissions and the
-// application page becomes read-only. Drafts are kept. An invalid timestamp
-// counts as closed, so a typo can't leave applications open by mistake.
+// Outside these dates, the submit route refuses submissions and the
+// application page is read-only. Drafts are kept. An invalid timestamp counts
+// as closed, so a typo can't leave applications open by mistake.
+export const APPLICATION_OPENS: string | null = null;
 export const APPLICATION_DEADLINE: string | null = null;
 
 export function isApplicationOpen(now = new Date()): boolean {
-  if (APPLICATION_DEADLINE === null) return true;
-  return now.getTime() < new Date(APPLICATION_DEADLINE).getTime();
+  const time = now.getTime();
+
+  return (
+    (APPLICATION_OPENS === null ||
+      time >= new Date(APPLICATION_OPENS).getTime()) &&
+    (APPLICATION_DEADLINE === null ||
+      time < new Date(APPLICATION_DEADLINE).getTime())
+  );
+}
+
+// What to tell applicants while applications aren't open.
+export function closedMessage(now = new Date()): string {
+  if (APPLICATION_OPENS !== null) {
+    const opens = new Date(APPLICATION_OPENS);
+
+    if (now.getTime() < opens.getTime()) {
+      // Etc/GMT+7 is UTC-7, Vancouver's time. Older browsers still think
+      // America/Vancouver changes to UTC-8 in winter.
+      const date = opens.toLocaleString("en-CA", {
+        timeZone: "Etc/GMT+7",
+        dateStyle: "long",
+        timeStyle: "short",
+      });
+      return `Applications open on ${date} (Vancouver time). Refresh this page then to start.`;
+    }
+  }
+
+  return "Applications are closed.";
 }
 
 // ---------------------------------------------------------------------------
@@ -307,6 +336,7 @@ export function validateApplication(data: unknown): ApplicationValidation {
     }),
 
     // Short answers
+    whyJoin: text("whyJoin", short),
     hopeToLearn: text("hopeToLearn", short),
     recentChallenge: text("recentChallenge", short),
     teamRole: text("teamRole", short),
@@ -392,6 +422,8 @@ export const SHEET_COLUMNS = [
   { field: "consentSusEmails", header: "SUS Email Updates" },
   { field: "consentPhotos", header: "Photo Consent" },
   { field: "consentMlhMarketing", header: "MLH Marketing Emails" },
+
+  { field: "whyJoin", header: "Why Join" },
 ] as const satisfies readonly (AppColumn | OrganizerColumn)[];
 
 // Turns a 1-based column number into its letter: 1 → A, 27 → AA.

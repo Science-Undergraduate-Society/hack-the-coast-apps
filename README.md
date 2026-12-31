@@ -100,6 +100,7 @@ Every field, status and Sheet column is defined in [`src/lib/applicationSchema.t
 - **Resumes are optional PDFs in Firebase Storage**, at `resumes/{uid}.pdf`. On submit, the server checks whether the applicant uploaded one and puts its link in the `Resume` column (see [Resumes](#resumes)).
 - **Deadline.** Set `APPLICATION_DEADLINE` in `applicationSchema.ts` to close applications. After it passes, submit returns 403 and the form becomes read-only. `null` keeps applications open.
 - **Columns are matched by position, not by name.** Row 1 must contain the headers from `SHEET_COLUMNS`, in that order. When you add a column, add it to the end of `SHEET_COLUMNS` and add its header to the Sheet in the same position.
+- **Opening date.** Set `APPLICATION_OPENS` the same way as the deadline. Until then, submit returns 403 and the form is read-only and shows the date. `null` means there's no opening date. Either change needs a deploy.
 
 Statuses:
 
@@ -126,6 +127,8 @@ Rules for releasing:
 ### Missing applications
 
 If someone submitted but isn't in the Sheet, click **Hack the Coast → Sync applications**. It adds every submitted application that has no row and fills in rows that were only half written. Complete rows, decisions and notes are left alone, so it's safe to run at any time. Applications submitted in the last minute are skipped, because their row may still be being written.
+
+When many people submit at once, most of their rows will be missing at first, because Google limits how fast rows can be written. Each sync adds about 30. If it says "Not finished yet", wait a minute and run it again until it says "Done".
 
 ### Setting up the Sheet (once per event)
 
