@@ -50,6 +50,7 @@ service cloud.firestore {
           'referralSource',
 
           // Short answers
+          'whyJoin'
           'hopeToLearn',
           'recentChallenge',
           'teamRole',
