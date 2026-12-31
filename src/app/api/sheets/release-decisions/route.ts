@@ -6,7 +6,6 @@
 // Status column. Running it twice is safe: decisions that were already
 // released are skipped, and any Status cell that's out of date is fixed.
 
-import { createHash, timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import {
   canApplyDecision,
@@ -19,24 +18,12 @@ import {
   writeStatuses,
   type SheetDecisionRow,
 } from "@/lib/sheets";
+import { hasValidSheetSecret } from "@/lib/sheetsAuth";
 
 export const runtime = "nodejs";
 
 // How many applicants to update in Firestore at the same time.
 const CONCURRENCY = 20;
-
-function hasValidSecret(request: NextRequest): boolean {
-  const secret = process.env.SHEETS_RELEASE_SECRET;
-  const header = request.headers.get("authorization");
-
-  if (!secret || !header?.startsWith("Bearer ")) return false;
-
-  // Hash both so they're the same length for a constant-time comparison.
-  const expected = createHash("sha256").update(secret).digest();
-  const received = createHash("sha256").update(header.slice(7)).digest();
-
-  return timingSafeEqual(expected, received);
-}
 
 type Outcome =
   | { kind: "released" | "unchanged"; status: ApplicationStatus }
@@ -68,7 +55,7 @@ async function releaseOne(row: SheetDecisionRow): Promise<Outcome> {
 }
 
 export async function POST(request: NextRequest) {
-  if (!hasValidSecret(request)) {
+  if (!hasValidSheetSecret(request)) {
     return NextResponse.json({ error: "Not authorized" }, { status: 401 });
   }
 
