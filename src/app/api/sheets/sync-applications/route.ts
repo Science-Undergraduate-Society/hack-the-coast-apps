@@ -1,10 +1,10 @@
 // Called by the "Hack the Coast → Sync applications" menu in the Google Sheet
 // (see scripts/google-sheets/release-decisions.gs).
 //
-// Submitting saves to Firestore first and then writes to the Sheet, so if the
-// Sheet write fails, the applicant is missing from the Sheet. This adds every
-// submitted application that isn't there. Running it twice is safe: applicants
-// who already have a complete row are skipped.
+// Submitting and RSVPing save to Firestore first and then write to the Sheet,
+// so if the Sheet write fails, the applicant's row is missing or doesn't have
+// their RSVP. This writes every row that's missing or out of date. Running it
+// twice is safe: applicants whose row is already complete are skipped.
 
 import { NextRequest, NextResponse } from "next/server";
 import type { Application } from "@/lib/applicationSchema";
@@ -40,11 +40,15 @@ export async function POST(request: NextRequest) {
       );
 
     // A row with a UID but no name was only half written, so write it again.
+    // The same goes for a row whose RSVP time doesn't match Firestore: the
+    // Sheet write after that RSVP failed.
     const rows = await readDecisionRows();
-    const complete = new Set(
-      rows.filter((row) => row.name !== "").map((row) => row.uid)
+    const rsvpTimes = new Map(
+      rows.filter((row) => row.name !== "").map((row) => [row.uid, row.rsvpAt])
     );
-    const missing = records.filter((record) => !complete.has(record.uid));
+    const missing = records.filter(
+      (record) => rsvpTimes.get(record.uid) !== (record.rsvpAt ?? "")
+    );
 
     // The Sheets API allows 60 writes a minute and a new row takes two, so with
     // more than about 30 missing this can fail partway. Running it again a

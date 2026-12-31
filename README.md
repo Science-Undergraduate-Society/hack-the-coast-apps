@@ -126,7 +126,7 @@ Rules for releasing:
 
 ### Missing applications
 
-If someone submitted but isn't in the Sheet, click **Hack the Coast → Sync applications**. It adds every submitted application that has no row and fills in rows that were only half written. Complete rows, decisions and notes are left alone, so it's safe to run at any time. Applications submitted in the last minute are skipped, because their row may still be being written.
+If someone submitted but isn't in the Sheet, or RSVP'd but their row doesn't show it, click **Hack the Coast → Sync applications**. It adds every submitted application that has no row, fills in rows that were only half written, and updates rows that are missing someone's RSVP. Complete rows, decisions and notes are left alone, so it's safe to run at any time. Applications submitted in the last minute are skipped, because their row may still be being written.
 
 When many people submit at once, most of their rows will be missing at first, because Google limits how fast rows can be written. Each sync adds about 30. If it says "Not finished yet", wait a minute and run it again until it says "Done".
 

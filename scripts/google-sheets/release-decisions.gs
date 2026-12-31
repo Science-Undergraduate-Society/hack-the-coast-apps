@@ -86,7 +86,7 @@ function syncApplications() {
   if (response.code !== 200 && body.added > 0) {
     ui.alert(
       'Not finished yet',
-      body.added + ' missing application(s) added so far. Wait a minute, then ' +
+      body.added + ' application(s) added or updated so far. Wait a minute, then ' +
         'click Sync applications again. Repeat until it says "Done".',
       ui.ButtonSet.OK
     );
@@ -106,7 +106,7 @@ function syncApplications() {
 
   ui.alert(
     'Done',
-    body.added + ' missing application(s) added.\n\n' +
+    body.added + ' application(s) added or updated.\n\n' +
       'Applications submitted in the last minute are not included.',
     ui.ButtonSet.OK
   );
