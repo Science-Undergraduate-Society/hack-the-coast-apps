@@ -7,11 +7,13 @@ import {
   createUserWithEmailAndPassword,
   GoogleAuthProvider,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   type User,
 } from "firebase/auth";
+import { FirebaseError } from "firebase/app";
 import { auth } from "@/lib/firebase";
 
 export default function LoginPage() {
@@ -21,6 +23,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [resetMessage, setResetMessage] = useState("");
 
   useEffect(() => {
     return onAuthStateChanged(auth, (currentUser) => {
@@ -32,6 +35,7 @@ export default function LoginPage() {
   async function handleEmailAuth(createAccount: boolean) {
     setLoading(true);
     setError("");
+    setResetMessage("");
 
     try {
       if (createAccount) {
@@ -56,9 +60,45 @@ export default function LoginPage() {
     }
   }
 
+  async function handlePasswordReset() {
+    const address = email.trim();
+    setError("");
+    setResetMessage("");
+
+    if (address === "") {
+      setError("Enter your email above, then click “Forgot password?” again.");
+      return;
+    }
+
+    setLoading(true);
+
+    try {
+      await sendPasswordResetEmail(auth, address);
+    } catch (err) {
+      // Show the usual message for unknown emails, so this can't be used to
+      // find out who has applied.
+      const unknownEmail =
+        err instanceof FirebaseError && err.code === "auth/user-not-found";
+
+      if (!unknownEmail) {
+        setError(
+          err instanceof Error ? err.message : "Couldn't send the email."
+        );
+        return;
+      }
+    } finally {
+      setLoading(false);
+    }
+
+    setResetMessage(
+      `If ${address} has an account, we've sent it a link to reset the password. Check your spam folder too.`
+    );
+  }
+
   async function handleGoogleLogin() {
     setLoading(true);
     setError("");
+    setResetMessage("");
 
     try {
       const provider = new GoogleAuthProvider();
@@ -136,6 +176,14 @@ export default function LoginPage() {
 
           <button
             disabled={loading}
+            onClick={() => void handlePasswordReset()}
+            className="text-sm underline disabled:opacity-50"
+          >
+            Forgot password?
+          </button>
+
+          <button
+            disabled={loading}
             onClick={() => handleEmailAuth(true)}
             className="rounded border p-3 disabled:opacity-50"
           >
@@ -149,6 +197,12 @@ export default function LoginPage() {
           >
             Continue with Google
           </button>
+
+          {resetMessage && (
+            <p role="status" className="text-sm">
+              {resetMessage}
+            </p>
+          )}
         </>
       )}
 
