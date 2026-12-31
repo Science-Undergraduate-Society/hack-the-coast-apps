@@ -7,14 +7,7 @@ import { onAuthStateChanged, signOut, type User } from "firebase/auth";
 import { doc, getDoc, setDoc } from "firebase/firestore";
 import { auth, db } from "@/lib/firebase";
 import {
-  AGE_RANGES,
   APPLICATION_STATUSES,
-  LEVELS_OF_STUDY,
-  PLAYLIST_SONG_MAX_LENGTH,
-  REFERRAL_SOURCES,
-  SHORT_ANSWER_MAX_LENGTH,
-  TEXT_MAX_LENGTH,
-  YEAR_LEVELS,
   closedMessage,
   isApplicationOpen,
   validateApplication,
@@ -22,9 +15,7 @@ import {
   type ApplicationErrors,
   type ApplicationStatus,
 } from "@/lib/applicationSchema";
-
 import DiveShell from "./DiveShell";
-
 
 // What the applicant can edit and what autosave writes to applications/{uid}.
 // Server-only fields (email, submittedAt) are left out, and so is resumeUrl
@@ -103,184 +94,6 @@ function draftFromDoc(data: Record<string, unknown>): ApplicationDraft {
 // How long to wait after the last edit before autosaving. Every save counts
 // towards Firestore's free limit of 20,000 writes a day, shared by everyone.
 const AUTOSAVE_DELAY_MS = 3000;
-
-const PRONOUN_SUGGESTIONS = ["she/her", "he/him", "they/them"];
-
-const inputClass = "w-full rounded border p-3";
-const labelClass = "mb-2 block font-medium";
-
-// Accessibility props that tie an input to its error message.
-function errorProps(id: string, error?: string) {
-  return error
-    ? { "aria-invalid": true, "aria-describedby": `${id}-error` }
-    : {};
-}
-
-function FieldError({ id, error }: { id: string; error?: string }) {
-  if (!error) return null;
-
-  return (
-    <p id={`${id}-error`} className="mt-1 text-sm text-red-600">
-      {error}
-    </p>
-  );
-}
-
-function TextField({
-  id,
-  label,
-  value,
-  onChange,
-  type = "text",
-  placeholder,
-  maxLength = TEXT_MAX_LENGTH,
-  list,
-  error,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: "text" | "tel";
-  placeholder?: string;
-  maxLength?: number;
-  list?: string;
-  error?: string;
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-
-      <input
-        id={id}
-        type={type}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        maxLength={maxLength}
-        list={list}
-        className={inputClass}
-        {...errorProps(id, error)}
-      />
-
-      <FieldError id={id} error={error} />
-    </div>
-  );
-}
-
-function SelectField<T extends string>({
-  id,
-  label,
-  value,
-  options,
-  onChange,
-  error,
-}: {
-  id: string;
-  label: string;
-  value: T | "";
-  options: readonly T[];
-  onChange: (value: T | "") => void;
-  error?: string;
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-
-      <select
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value as T | "")}
-        className={inputClass}
-        {...errorProps(id, error)}
-      >
-        <option value="">Select…</option>
-        {options.map((option) => (
-          <option key={option} value={option}>
-            {option}
-          </option>
-        ))}
-      </select>
-
-      <FieldError id={id} error={error} />
-    </div>
-  );
-}
-
-function ShortAnswerField({
-  id,
-  label,
-  value,
-  onChange,
-  error,
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  error?: string;
-}) {
-  return (
-    <div>
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-
-      <textarea
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        maxLength={SHORT_ANSWER_MAX_LENGTH}
-        rows={5}
-        className={inputClass}
-        {...errorProps(id, error)}
-      />
-
-      <FieldError id={id} error={error} />
-
-      <p className="mt-1 text-right text-sm opacity-60">
-        {value.length}/{SHORT_ANSWER_MAX_LENGTH} characters
-      </p>
-    </div>
-  );
-}
-
-function ConsentCheckbox({
-  id,
-  label,
-  checked,
-  onChange,
-  error,
-}: {
-  id: string;
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  error?: string;
-}) {
-  return (
-    <div>
-      <div className="flex items-start gap-3">
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked)}
-          className="mt-1"
-          {...errorProps(id, error)}
-        />
-
-        <label htmlFor={id}>{label}</label>
-      </div>
-
-      <FieldError id={id} error={error} />
-    </div>
-  );
-}
 
 export default function ApplicationPage() {
   const router = useRouter();
@@ -424,7 +237,6 @@ export default function ApplicationPage() {
         .then(async () => {
           if (auth.currentUser?.uid !== userId) return;
 
-          console.log("SAVE", db.app.options.projectId, userId, snapshot.status, Object.keys(snapshot));
           await setDoc(
             doc(db, "applications", userId),
             snapshot
@@ -516,7 +328,7 @@ export default function ApplicationPage() {
     const element = firstField && document.getElementById(firstField);
 
     if (element) {
-      element.scrollIntoView({ behavior: "smooth", block: "center" });
+      element.scrollIntoView({ behavior: "smooth", block: "nearest" });
       element.focus({ preventScroll: true });
     }
   }, [fieldErrors, submitting]);
@@ -793,6 +605,6 @@ export default function ApplicationPage() {
         onSave={() => void saveDraft({ ...draft }, versionRef.current)}
       />
 
-      </main>
+    </main>
   );
 }
