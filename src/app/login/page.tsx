@@ -16,7 +16,7 @@ import {
 import { FirebaseError } from "firebase/app";
 import { auth } from "@/lib/firebase";
 
-export default function OceanShell() {
+export default function LoginPage() {
   const [user, setUser] = useState<User | null>(null);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [email, setEmail] = useState("");
