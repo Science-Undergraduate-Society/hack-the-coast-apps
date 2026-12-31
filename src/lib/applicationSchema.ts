@@ -132,7 +132,7 @@ export type Application = {
   resumeUrl: string; // optional, link to the file in Firebase Storage
 
   // Short answers (SHORT_ANSWER_MAX_LENGTH chars, all required except the song)
-  whyJoin: string; 
+  whyJoin: string;
   hopeToLearn: string;
   recentChallenge: string;
   teamRole: string;
@@ -418,7 +418,7 @@ export const SHEET_COLUMNS = [
   { field: "consentPhotos", header: "Photo Consent" },
   { field: "consentMlhMarketing", header: "MLH Marketing Emails" },
 
-  { field: "whyJoin", header: "Why Join" }, 
+  { field: "whyJoin", header: "Why Join" },
 ] as const satisfies readonly (AppColumn | OrganizerColumn)[];
 
 // Turns a 1-based column number into its letter: 1 → A, 27 → AA.
