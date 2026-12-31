@@ -162,8 +162,9 @@ export type ApplicationRecord = Application & { uid: string };
 //
 // Outside these dates, the submit route refuses submissions and the
 // application page is read-only. Drafts are kept. An invalid timestamp counts
-// as closed, so a typo can't leave applications open by mistake.
-export const APPLICATION_OPENS: string | null = null;
+// as closed, so a typo can't leave applications open by mistake. "TBD" keeps
+// them closed until the opening date is decided.
+export const APPLICATION_OPENS: string | null = "TBD";
 export const APPLICATION_DEADLINE: string | null = null;
 
 export function isApplicationOpen(now = new Date()): boolean {
@@ -181,6 +182,8 @@ export function isApplicationOpen(now = new Date()): boolean {
 export function closedMessage(now = new Date()): string {
   if (APPLICATION_OPENS !== null) {
     const opens = new Date(APPLICATION_OPENS);
+
+    if (isNaN(opens.getTime())) return "Applications aren't open yet.";
 
     if (now.getTime() < opens.getTime()) {
       // Etc/GMT+7 is UTC-7, Vancouver's time. Older browsers still think
