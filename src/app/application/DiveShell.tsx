@@ -20,7 +20,7 @@ const long = (id: string, label: string, title: string): Screen => ({
 });
 const check = (id: string, label: string, optional?: boolean): Field => ({ id, label, optional, type: "check" });
 
-const QUESTIONS: Screen[] = [
+const questions: Screen[] = [
   { label: "Name", section: "About you", title: "What's your name?", fields: [
     { id: "firstName", label: "First name", placeholder: "Enter your first name" },
     { id: "lastName", label: "Last name", placeholder: "Enter your last name" }] },
@@ -74,8 +74,6 @@ type Props = {
 
 export default function DiveShell(props: Props) {
   const { draft, errors, locked, submitted, submitting, submitError, update, showErrors, onSubmit, onSave } = props;
-  // whyJoin appears once it is added to emptyDraft in page.tsx.
-  const questions = QUESTIONS.filter((q) => q.fields[0].id !== "whyJoin" || "whyJoin" in draft);
   const review = questions.length + 1; // screen 0 is the intro
   const last = submitted ? review + 1 : review;
 
@@ -130,17 +128,10 @@ export default function DiveShell(props: Props) {
       const all: Record<string, any> = result.ok ? {} : result.errors;
       const found: Record<string, any> = {};
       for (const f of screen.fields) if (all[f.id]) found[f.id] = all[f.id];
-      if (screen.fields[0].id === "whyJoin" && !draft.whyJoin?.trim()) found.whyJoin = "This one's required.";
       if (Object.keys(found).length) return showErrors(found);
     }
     setStep(returning ? review : step + 1);
     setReturning(false);
-  }
-
-  function submit() {
-    // validateApplication doesn't know about whyJoin yet.
-    if ("whyJoin" in draft && !draft.whyJoin.trim()) return showErrors({ whyJoin: "This one's required." });
-    onSubmit();
   }
 
   function control(f: Field) {
@@ -198,7 +189,7 @@ export default function DiveShell(props: Props) {
 
       <div ref={stage} className="dive-stage" onKeyDown={(e) => {
         const tag = (e.target as HTMLElement).tagName;
-        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && tag !== "BUTTON" && tag !== "SELECT" && step < review) { e.preventDefault(); next(); }
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && tag !== "BUTTON" && tag !== "SELECT" && tag !== "TEXTAREA" && step < review) { e.preventDefault(); next(); }
       }}>
         <section {...screenClass(0)}>
           <div className="dive-org"><img src="/assets/sus-round.png" alt="" /><span><b>UBC Science Undergraduate Society</b><br />presents</span></div>
@@ -242,7 +233,7 @@ export default function DiveShell(props: Props) {
           </dl>
           {submitError && <p role="alert" className="dive-err">{submitError}</p>}
           <div className="dive-act">
-            {!locked && <button type="button" className="dive-go" disabled={submitting} onClick={submit}>{submitting ? "Submitting…" : "Submit application"}</button>}
+            {!locked && <button type="button" className="dive-go" disabled={submitting} onClick={onSubmit}>{submitting ? "Submitting…" : "Submit application"}</button>}
             <button type="button" onClick={() => setStep(review - 1)}>Back</button>
           </div>
         </section>
@@ -303,6 +294,7 @@ main:has(.dive) > div[role="status"] { position: fixed; z-index: 10; bottom: 8px
 .dive-side button[aria-current]::before { background: #fff; box-shadow: 0 0 0 3px #fff; }
 .dive .dive-side button[aria-current] { background: none; color: #fff; font-weight: 600; }
 .dive input:focus, .dive select:focus, .dive textarea:focus { outline: none; border-color: #5fb4ea; box-shadow: 0 0 0 3px rgb(1 115 190 / .35); }
+@media (max-width: 1200px) { .dive { top: 112px; } }
 @media (max-width: 1100px) { .dive-sus { display: none; } }
 @media (max-width: 600px) { .dive-top b, .dive-top span { display: none; } }
 @media (max-width: 820px) { .dive-side { display: none; } }
