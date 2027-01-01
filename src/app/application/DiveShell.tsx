@@ -12,13 +12,21 @@ type Field = {
   id: string; label: string; optional?: boolean; placeholder?: string; max?: number;
   type?: "text" | "tel" | "number" | "choice" | "select" | "long" | "pronouns" | "check";
   options?: readonly string[];
+  links?: Record<string, string>; // phrases in the label to link, and where to
 };
 type Screen = { label: string; section: string; title: string; fields: Field[] };
 
 const long = (id: string, label: string, title: string): Screen => ({
   label, section: "Short answers", title, fields: [{ id, label: "Your answer", type: "long" }],
 });
-const check = (id: string, label: string, optional?: boolean): Field => ({ id, label, optional, type: "check" });
+const check = (id: string, label: string, optional?: boolean, links?: Field["links"]): Field => ({ id, label, optional, links, type: "check" });
+
+const MLH_POLICIES = "https://github.com/MLH/mlh-policies/blob/main";
+
+function linkedLabel({ label, links = {} }: Field) {
+  return label.split(new RegExp(`(${Object.keys(links).join("|")})`)).map((part) =>
+    links[part] ? <a key={part} href={links[part]} target="_blank" rel="noopener noreferrer">{part}</a> : part);
+}
 
 const questions: Screen[] = [
   { label: "Name", section: "About you", title: "What's your name?", fields: [
@@ -49,9 +57,13 @@ const questions: Screen[] = [
   { label: "Playlist", section: "Short answers", title: "What song would you add to the hackathon playlist?", fields: [
     { id: "playlistSong", label: "Song and artist", placeholder: "Song – Artist", max: PLAYLIST_SONG_MAX_LENGTH, optional: true }] },
   { label: "Consent", section: "Agreements", title: "Agreements", fields: [
-    check("consentUbcCoc", "I agree to the UBC Code of Conduct"),
-    check("consentMlhCoc", "I agree to the MLH Code of Conduct"),
-    check("consentMlhDataSharing", "I authorize MLH to receive my application information, and I agree to the MLH Contest Terms and Privacy Policy"),
+    check("consentUbcCoc", "I agree to the UBC Code of Conduct", false, {
+      "UBC Code of Conduct": "https://students.ubc.ca/campus-life/student-code-conduct" }),
+    check("consentMlhCoc", "I agree to the MLH Code of Conduct", false, {
+      "MLH Code of Conduct": `${MLH_POLICIES}/code-of-conduct.md` }),
+    check("consentMlhDataSharing", "I authorize MLH to receive my application information, and I agree to the MLH Contest Terms and Privacy Policy", false, {
+      "MLH Contest Terms": `${MLH_POLICIES}/contest-terms.md`,
+      "Privacy Policy": `${MLH_POLICIES}/privacy-policy.md` }),
     check("consentSusEmails", "I'd like to receive emails from the Science Undergraduate Society", true),
     check("consentPhotos", "I consent to being photographed and recorded at the event", true),
     check("consentMlhMarketing", "I'd like to receive occasional emails from MLH about events and opportunities", true)] },
@@ -139,7 +151,7 @@ export default function DiveShell(props: Props) {
     const set = (v: unknown) => update(f.id, v);
     const common = { id: f.id, "aria-invalid": f.id in errors || undefined };
     if (f.type === "check")
-      return <label className="dive-check"><input {...common} type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} /><span>{f.label}{!f.optional && " *"}</span></label>;
+      return <label className="dive-check"><input {...common} type="checkbox" checked={!!value} onChange={(e) => set(e.target.checked)} /><span>{f.links ? linkedLabel(f) : f.label}{!f.optional && " *"}</span></label>;
     if (f.type === "choice" || f.type === "pronouns") {
       const custom = f.type === "pronouns" && (other || (!!value && !f.options!.includes(value)));
       return (
@@ -189,7 +201,7 @@ export default function DiveShell(props: Props) {
 
       <div ref={stage} className="dive-stage" onKeyDown={(e) => {
         const tag = (e.target as HTMLElement).tagName;
-        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && tag !== "BUTTON" && tag !== "SELECT" && tag !== "TEXTAREA" && step < review) { e.preventDefault(); next(); }
+        if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && tag !== "BUTTON" && tag !== "A" && tag !== "SELECT" && tag !== "TEXTAREA" && step < review) { e.preventDefault(); next(); }
       }}>
         <section {...screenClass(0)}>
           <div className="dive-org"><img src="/assets/sus-round.png" alt="" /><span><b>UBC Science Undergraduate Society</b><br />presents</span></div>
@@ -257,6 +269,7 @@ main:has(.dive) { color: #eef6fa; color-scheme: dark; font-family: "Plus Jakarta
 .dive { position: fixed; inset: 80px 0 0; display: flex; gap: 16px; padding: 0 16px 16px; }
 main:has(.dive) > nav { position: fixed; z-index: 10; top: 24px; right: 24px; gap: 20px; }
 main:has(.dive) > header { position: fixed; z-index: 10; top: 72px; right: 24px; }
+main:has(.dive) > header p[role] { padding: 4px 10px; border-radius: 8px; background: rgb(2 14 26 / .7); }
 main:has(.dive) > header h1, main:has(.dive) > header p:not([role]), main:has(.dive) > p[role], main:has(.dive[data-done="true"]) > div[role] { display: none; }
 main:has(.dive) > div[role="status"] { position: fixed; z-index: 10; bottom: 8px; left: 16px; right: 16px; margin: 0; background: #102b4b; }
 .dive-side { width: 190px; overflow-y: auto; font-size: 13px; }
@@ -274,6 +287,7 @@ main:has(.dive) > div[role="status"] { position: fixed; z-index: 10; bottom: 8px
 .dive input:not([type="checkbox"]), .dive select, .dive textarea { width: 100%; padding: 10px 14px; border: 1px solid rgb(238 246 250 / .3); border-radius: 10px; background: rgb(2 14 26 / .35); }
 .dive option { background: #04182e; }
 .dive-check { display: flex; gap: 12px; align-items: start; }
+.dive-check a { text-decoration: underline; }
 .dive-opts, .dive-act { display: flex; flex-wrap: wrap; gap: 8px; }
 .dive-act { margin-top: 28px; }
 .dive-opts button, .dive-act button, .dive-go { min-height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid rgb(238 246 250 / .3); }

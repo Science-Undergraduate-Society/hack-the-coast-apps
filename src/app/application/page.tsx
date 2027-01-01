@@ -550,9 +550,9 @@ export default function ApplicationPage() {
             aria-live="polite"
             className={`mt-3 text-sm ${
               saveStatus === "error"
-                ? "text-red-600"
+                ? "text-red-300"
                 : saveStatus === "saved"
-                  ? "text-green-600"
+                  ? "text-green-300"
                   : "opacity-70"
             }`}
           >
@@ -561,7 +561,7 @@ export default function ApplicationPage() {
         )}
 
         {signOutBlocked && saveStatus === "error" && (
-          <p role="alert" className="mt-3 text-sm text-red-600">
+          <p role="alert" className="mt-3 text-sm text-red-300">
             Your latest changes couldn&apos;t be saved, so you&apos;re still
             signed in. Retry the save, or sign out again to discard them.
           </p>
