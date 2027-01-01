@@ -191,12 +191,14 @@ export default function DiveShell(props: Props) {
       <nav aria-label="Jump to a question" className="dive-side">
         <b>{depth.toLocaleString("en-US")} m</b>
         {questions.map((q, i) => (
-          <div key={q.label}>
+          <div key={q.label} className="dive-stop" data-state={step > i + 1 ? "done" : step === i + 1 ? "current" : undefined}>
             {q.section !== questions[i - 1]?.section && <h3>{q.section}</h3>}
             <button type="button" disabled={submitted} aria-current={step === i + 1 ? "step" : undefined} onClick={() => { setReturning(false); setStep(i + 1); }}>{q.label}</button>
           </div>
         ))}
-        <button type="button" disabled={submitted} aria-current={step === review ? "step" : undefined} onClick={() => setStep(review)}>Review</button>
+        <div className="dive-stop" data-state={step === review ? "current" : undefined}>
+          <button type="button" disabled={submitted} aria-current={step === review ? "step" : undefined} onClick={() => setStep(review)}>Review</button>
+        </div>
       </nav>
 
       <div ref={stage} className="dive-stage" onKeyDown={(e) => {
@@ -274,7 +276,7 @@ main:has(.dive) > header h1, main:has(.dive) > header p:not([role]), main:has(.d
 main:has(.dive) > div[role="status"] { position: fixed; z-index: 10; bottom: 8px; left: 16px; right: 16px; margin: 0; background: #102b4b; }
 .dive-side { width: 190px; overflow-y: auto; font-size: 13px; }
 .dive-side b { display: block; font-size: 32px; color: #ffdeb1; }
-.dive-side h3 { margin: 10px 0 2px; font-size: 11px; opacity: .6; }
+.dive-side h3 { position: relative; margin: 0; padding: 10px 0 2px 22px; font-size: 11px; }
 .dive-side button { display: block; padding: 3px 8px; border-radius: 6px; }
 .dive-side button[aria-current] { background: #ffdeb1; color: #132746; }
 .dive-stage { flex: 1; overflow: hidden; container-type: size; }
@@ -307,6 +309,16 @@ main:has(.dive) > div[role="status"] { position: fixed; z-index: 10; bottom: 8px
 .dive-side button::before { content: ""; position: absolute; left: 6px; top: 50%; width: 9px; height: 9px; translate: 0 -50%; border-radius: 50%; background: #123a56; box-shadow: 0 0 0 2px rgb(255 255 255 / .35); }
 .dive-side button[aria-current]::before { background: #fff; box-shadow: 0 0 0 3px #fff; }
 .dive .dive-side button[aria-current] { background: none; color: #fff; font-weight: 600; }
+/* Timeline line: one segment per heading and button, so it runs unbroken from the first dot to Review. Cream up to the current step. */
+.dive-side h3::before, .dive-side button::after { content: ""; position: absolute; left: 9.5px; top: 0; bottom: 0; width: 2px; background: rgb(255 255 255 / .18); }
+.dive-side button::before { z-index: 1; }
+.dive-side h3 { color: rgb(238 246 250 / .6); }
+.dive-stop:first-of-type h3::before { display: none; }
+.dive-stop:first-of-type button::after { top: 50%; }
+.dive-stop:last-of-type button::after { bottom: 50%; }
+.dive-stop[data-state] h3::before, .dive-stop[data-state="done"] button::after { background: #ffdeb1; }
+.dive-stop[data-state="current"] button::after { background: linear-gradient(#ffdeb1 50%, rgb(255 255 255 / .18) 50%); }
+.dive-stop:last-of-type[data-state="current"] button::after { background: #ffdeb1; }
 .dive input:focus, .dive select:focus, .dive textarea:focus { outline: none; border-color: #5fb4ea; box-shadow: 0 0 0 3px rgb(1 115 190 / .35); }
 @media (max-width: 1200px) { .dive { top: 112px; } }
 @media (max-width: 1100px) { .dive-sus { display: none; } }
