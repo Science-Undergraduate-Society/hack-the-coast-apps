@@ -7,10 +7,11 @@ import {
   SHORT_ANSWER_MAX_LENGTH, TEXT_MAX_LENGTH, YEAR_LEVELS, validateApplication,
 } from "@/lib/applicationSchema";
 import OceanCanvas from "./OceanCanvas";
+import ResumeField from "./ResumeField";
 
 type Field = {
   id: string; label: string; optional?: boolean; placeholder?: string; max?: number;
-  type?: "text" | "tel" | "number" | "choice" | "select" | "long" | "pronouns" | "check";
+  type?: "text" | "tel" | "number" | "choice" | "select" | "long" | "pronouns" | "check" | "resume";
   options?: readonly string[];
   links?: Record<string, string>; // phrases in the label to link, and where to
 };
@@ -48,7 +49,8 @@ const questions: Screen[] = [
     { id: "hackathonsAttended", label: "How many hackathons have you attended?", type: "number" },
     { id: "dietaryRestrictions", label: "Dietary restrictions", placeholder: "e.g. None, vegetarian, nut allergy" }] },
   { label: "Extras", section: "Event details", title: "Optional details", fields: [
-    { id: "referralSource", label: "How did you hear about Hack the Coast?", type: "select", options: REFERRAL_SOURCES, optional: true }] },
+    { id: "referralSource", label: "How did you hear about Hack the Coast?", type: "select", options: REFERRAL_SOURCES, optional: true },
+    { id: "resume", label: "Resume", type: "resume", optional: true }] },
   long("whyJoin", "Why join", "Why do you want to join Hack the Coast?"),
   long("hopeToLearn", "Hope to learn", "What do you hope to learn at Hack the Coast?"),
   long("recentChallenge", "A challenge", "Tell us about a recent challenge you faced and how you approached it."),
@@ -72,12 +74,15 @@ const questions: Screen[] = [
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
 type Props = {
+  userId: string;
   draft: any;
   errors: Record<string, any>;
   locked: boolean;
   submitted: boolean;
   submitting: boolean;
   submitError: string;
+  resumeBusy: boolean;
+  onResumeBusyChange: (busy: boolean) => void;
   update: (field: any, value: any) => void;
   showErrors: (errors: any) => void;
   onSubmit: () => void;
@@ -85,7 +90,7 @@ type Props = {
 };
 
 export default function DiveShell(props: Props) {
-  const { draft, errors, locked, submitted, submitting, submitError, update, showErrors, onSubmit, onSave } = props;
+  const { userId, draft, errors, locked, submitted, submitting, submitError, resumeBusy, onResumeBusyChange, update, showErrors, onSubmit, onSave } = props;
   const review = questions.length + 1; // screen 0 is the intro
   const last = submitted ? review + 1 : review;
 
@@ -96,6 +101,7 @@ export default function DiveShell(props: Props) {
   const [returning, setReturning] = useState(false);
   const [other, setOther] = useState(false);
   const [depth, setDepth] = useState(0);
+  const [resumeName, setResumeName] = useState<string | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const position = useRef(0);
 
@@ -166,6 +172,8 @@ export default function DiveShell(props: Props) {
         </>
       );
     }
+    if (f.type === "resume")
+      return <ResumeField userId={userId} fileName={resumeName} onFileNameChange={setResumeName} busy={resumeBusy} onBusyChange={onResumeBusyChange} />;
     if (f.type === "select")
       return <select {...common} value={value} onChange={(e) => set(e.target.value)}><option value="">Select one</option>{f.options!.map((o) => <option key={o}>{o}</option>)}</select>;
     if (f.type === "long")
@@ -238,14 +246,14 @@ export default function DiveShell(props: Props) {
             {questions.flatMap((q, i) => q.fields.map((f) => (
               <div key={f.id}>
                 <dt>{f.type === "long" ? q.label : f.label}</dt>
-                <dd>{show(draft[f.id])}</dd>
+                <dd>{show(f.type === "resume" ? resumeName : draft[f.id])}</dd>
                 {!locked && <button type="button" onClick={() => { setReturning(true); setStep(i + 1); }}>Edit</button>}
               </div>
             )))}
           </dl>
           {submitError && <p role="alert" className="dive-err">{submitError}</p>}
           <div className="dive-act">
-            {!locked && <button type="button" className="dive-go" disabled={submitting} onClick={onSubmit}>{submitting ? "Submitting…" : "Submit application"}</button>}
+            {!locked && <button type="button" className="dive-go" disabled={submitting || resumeBusy} onClick={onSubmit}>{submitting ? "Submitting…" : "Submit application"}</button>}
             <button type="button" onClick={() => setStep(review - 1)}>Back</button>
           </div>
         </section>

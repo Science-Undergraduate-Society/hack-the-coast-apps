@@ -18,8 +18,7 @@ import {
 import DiveShell from "./DiveShell";
 
 // What the applicant can edit and what autosave writes to applications/{uid}.
-// Server-only fields (email, submittedAt) are left out, and so is resumeUrl
-// until the team decides how resume upload works.
+// Server-only fields (email, submittedAt, resumeUrl) are left out.
 //
 // firestore.rules (hasOnlyDraftFields) must list exactly these fields.
 //
@@ -104,6 +103,7 @@ export default function ApplicationPage() {
   const [loadError, setLoadError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<ApplicationErrors>({});
   const [submitting, setSubmitting] = useState(false);
+  const [resumeBusy, setResumeBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   // The server said applications are closed, even if our clock disagrees.
   const [serverClosed, setServerClosed] = useState(false);
@@ -366,7 +366,7 @@ export default function ApplicationPage() {
   }
 
   async function submitApplication() {
-    if (!user || submitting || isLocked) return;
+    if (!user || submitting || resumeBusy || isLocked) return;
 
     setSubmitError("");
 
@@ -593,12 +593,15 @@ export default function ApplicationPage() {
       )}
 
       <DiveShell
+        userId={user.uid}
         draft={draft}
         errors={fieldErrors}
         locked={isLocked}
         submitted={isSubmitted}
         submitting={submitting}
         submitError={submitError}
+        resumeBusy={resumeBusy}
+        onResumeBusyChange={setResumeBusy}
         update={updateField}
         showErrors={showFieldErrors}
         onSubmit={() => void submitApplication()}

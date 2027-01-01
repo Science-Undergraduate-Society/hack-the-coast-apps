@@ -104,6 +104,11 @@ export const TEXT_MAX_LENGTH = 200;
 export const SHORT_ANSWER_MAX_LENGTH = 300;
 export const PLAYLIST_SONG_MAX_LENGTH = 150;
 
+// Where an applicant's resume is kept in Firebase Storage. storage.rules must
+// match both of these.
+export const RESUME_MAX_BYTES = 5 * 1024 * 1024;
+export const resumePath = (uid: string) => `resumes/${uid}.pdf`;
+
 // Everything stored for one applicant. The applicant's UID is the Firestore
 // document ID, so it isn't a field here.
 export type Application = {
@@ -129,7 +134,7 @@ export type Application = {
   hackathonsAttended: number | null; // required
   dietaryRestrictions: string; // required
   referralSource: (typeof REFERRAL_SOURCES)[number] | ""; // optional
-  resumeUrl: string; // optional, link to the file in Firebase Storage
+  resumeUrl: string; // optional, link to the file, set by the server on submit
 
   // Short answers (SHORT_ANSWER_MAX_LENGTH chars, all required except the song)
   whyJoin: string;
@@ -205,7 +210,7 @@ export function closedMessage(now = new Date()): string {
 // ---------------------------------------------------------------------------
 
 // The fields the applicant fills in. The server sets the rest (status, email,
-// submittedAt), and resumeUrl stays "" until resume upload is built.
+// submittedAt, resumeUrl).
 export type ApplicantAnswers = Omit<
   Application,
   "status" | "email" | "submittedAt" | "resumeUrl"

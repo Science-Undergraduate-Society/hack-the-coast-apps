@@ -7,14 +7,26 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   isApplicationOpen,
+  resumePath,
   validateApplication,
   type Application,
   type ApplicationErrors,
 } from "@/lib/applicationSchema";
-import { getAdminAuth, getAdminDb } from "@/lib/firebaseAdmin";
+import { getAdminAuth, getAdminBucket, getAdminDb } from "@/lib/firebaseAdmin";
 import { upsertApplicationRow } from "@/lib/sheets";
 
 export const runtime = "nodejs";
+
+// The link to the applicant's resume, or "" if they didn't upload one. It only
+// opens for Google accounts that have been given access to the files.
+async function getResumeUrl(uid: string): Promise<string> {
+  const file = getAdminBucket().file(resumePath(uid));
+  const [exists] = await file.exists();
+
+  return exists
+    ? `https://storage.cloud.google.com/${file.bucket.name}/${file.name}`
+    : "";
+}
 
 type Outcome =
   | { kind: "missing" }
@@ -50,6 +62,7 @@ export async function POST(request: NextRequest) {
   let outcome: Outcome;
 
   try {
+    const resumeUrl = await getResumeUrl(uid);
     const db = getAdminDb();
     const ref = db.collection("applications").doc(uid);
 
@@ -68,7 +81,7 @@ export async function POST(request: NextRequest) {
 
       const application: Application = {
         ...result.application,
-        resumeUrl: "",
+        resumeUrl,
         status: "submitted",
         submittedAt: new Date().toISOString(),
         email,
