@@ -164,8 +164,8 @@ export type ApplicationRecord = Application & { uid: string };
 // application page is read-only. Drafts are kept. An invalid timestamp counts
 // as closed, so a typo can't leave applications open by mistake. "TBD" keeps
 // them closed until the opening date is decided.
-export const APPLICATION_OPENS: string | null = null;
-export const APPLICATION_DEADLINE: string | null = "2027-01-01T11:45:00-07:00";
+export const APPLICATION_OPENS: string | null = "TBD";
+export const APPLICATION_DEADLINE: string | null = null;
 
 export function isApplicationOpen(now = new Date()): boolean {
   const time = now.getTime();
