@@ -112,9 +112,10 @@ export type SheetDecisionRow = {
   name: string;
   status: string;
   decision: string;
+  rsvpAt: string;
 };
 
-// Reads the UID, name, Status and Decision of every applicant row.
+// Reads the UID, name, Status, Decision and RSVP time of every applicant row.
 export async function readDecisionRows(): Promise<SheetDecisionRow[]> {
   const { sheets, spreadsheetId } = getSheetsConfig();
 
@@ -128,6 +129,7 @@ export async function readDecisionRows(): Promise<SheetDecisionRow[]> {
   const lastName = sheetColumnIndex("lastName");
   const status = sheetColumnIndex("status");
   const decision = sheetColumnIndex("decision");
+  const rsvpAt = sheetColumnIndex("rsvpAt");
 
   return (response.data.values ?? [])
     .map((row, index) => ({
@@ -136,6 +138,7 @@ export async function readDecisionRows(): Promise<SheetDecisionRow[]> {
       name: `${row[firstName] ?? ""} ${row[lastName] ?? ""}`.trim(),
       status: String(row[status] ?? "").trim(),
       decision: String(row[decision] ?? "").trim().toLowerCase(),
+      rsvpAt: String(row[rsvpAt] ?? "").trim(),
     }))
     .filter((row) => row.uid !== "");
 }

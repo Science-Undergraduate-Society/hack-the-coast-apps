@@ -66,6 +66,30 @@ export function canApplyDecision(
 }
 
 // ---------------------------------------------------------------------------
+// RSVP
+// ---------------------------------------------------------------------------
+
+// The last moment accepted applicants can confirm or decline, as an ISO
+// timestamp with its time zone, e.g. "2027-01-15T23:59:00-08:00". null means
+// no deadline has been set yet, so RSVPs stay open.
+export const RSVP_DEADLINE: string | null = null;
+
+export function isRsvpOpen(now: Date = new Date()): boolean {
+  return RSVP_DEADLINE === null || now.getTime() <= Date.parse(RSVP_DEADLINE);
+}
+
+// What an accepted applicant can answer.
+export const RSVP_CHOICES = ["confirmed", "declined"] as const;
+
+export type RsvpChoice = (typeof RSVP_CHOICES)[number];
+
+export const RSVP_TEXT_MAX_LENGTH = 100;
+
+// The AMS waiver, which has a signature line for a parent or guardian.
+export const WAIVER_URL =
+  "https://docs.google.com/document/d/1oCZjCkPWIiH0sSzyLJ-i1R8dmtWS7udX/edit";
+
+// ---------------------------------------------------------------------------
 // Fields
 // ---------------------------------------------------------------------------
 
@@ -146,6 +170,15 @@ export type Application = {
   consentSusEmails: boolean; // optional
   consentPhotos: boolean; // optional
   consentMlhMarketing: boolean; // optional
+
+  // RSVP: set by the server when an accepted applicant confirms or declines.
+  // Absent until then, so they're optional.
+  rsvpAt?: string; // ISO timestamp
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  emergencyContactRelationship?: string;
+  consentRsvpForm?: boolean; // the waiver at WAIVER_URL
+  under19?: boolean; // needs a parent's signature on the waiver
 };
 
 // An application plus the applicant's UID, which is what a Sheet row holds.
@@ -205,10 +238,20 @@ export function closedMessage(now = new Date()): string {
 // ---------------------------------------------------------------------------
 
 // The fields the applicant fills in. The server sets the rest (status, email,
-// submittedAt), and resumeUrl stays "" until resume upload is built.
+// submittedAt, RSVP fields), and resumeUrl stays "" until resume upload is
+// built.
 export type ApplicantAnswers = Omit<
   Application,
-  "status" | "email" | "submittedAt" | "resumeUrl"
+  | "status"
+  | "email"
+  | "submittedAt"
+  | "resumeUrl"
+  | "rsvpAt"
+  | "emergencyContactName"
+  | "emergencyContactPhone"
+  | "emergencyContactRelationship"
+  | "consentRsvpForm"
+  | "under19"
 >;
 
 export type ApplicationErrors = Partial<Record<keyof ApplicantAnswers, string>>;
@@ -422,6 +465,14 @@ export const SHEET_COLUMNS = [
   { field: "consentMlhMarketing", header: "MLH Marketing Emails" },
 
   { field: "whyJoin", header: "Why Join" },
+
+  // RSVP (written by the server when an accepted applicant responds)
+  { field: "rsvpAt", header: "RSVP At" },
+  { field: "emergencyContactName", header: "Emergency Contact Name" },
+  { field: "emergencyContactPhone", header: "Emergency Contact Phone" },
+  { field: "emergencyContactRelationship", header: "Emergency Contact Relationship" },
+  { field: "consentRsvpForm", header: "RSVP Consent Form" },
+  { field: "under19", header: "Under 19" },
 ] as const satisfies readonly (AppColumn | OrganizerColumn)[];
 
 // Turns a 1-based column number into its letter: 1 → A, 27 → AA.
